@@ -194,7 +194,7 @@ export class DataCore {
     rightTerm.invalidateGraphCache();
   }
 
-  addOrUpdateComposedWord(candidate: ComposedWord): void {
+  addOrUpdateComposedWord(candidate: ComposedWord, sentenceId?: number): void {
     const existing = this.candidates.get(candidate.uniqueKw);
 
     if (existing == null) {
@@ -205,11 +205,13 @@ export class DataCore {
       existing.updateCand(candidate);
     }
 
-    const stored = this.candidates.get(candidate.uniqueKw);
-    if (stored == null) {
-      throw new TypeError(`Candidate "${candidate.uniqueKw}" was not stored before frequency update`);
-    }
+    const stored = existing ?? candidate;
     stored.tf += 1;
+    // Generation visits sentences in order. Repeated mentions in the same
+    // sentence count towards tf but contribute just one sentence ID.
+    if (sentenceId != null && stored.sentenceIds.at(-1) !== sentenceId) {
+      stored.sentenceIds.push(sentenceId);
+    }
   }
 
   private build(text: string, windowSize: number, n: number): void {
@@ -269,7 +271,7 @@ export class DataCore {
       this.updateCooccurrence(blockOfWordObj, termObj, windowSize);
     }
 
-    this.generateCandidates([tag, word], normalizedWord, termObj, blockOfWordObj, n);
+    this.generateCandidates([tag, word], normalizedWord, termObj, blockOfWordObj, n, sentenceId);
     blockOfWordObj.push([tag, word, termObj, normalizedWord]);
 
     return posText;
@@ -286,15 +288,15 @@ export class DataCore {
     }
   }
 
-  private generateCandidates(term: [tag: string, word: string], normalizedWord: string, termObj: SingleWord, blockOfWordObj: BlockWord[], n: number): void {
+  private generateCandidates(term: [tag: string, word: string], normalizedWord: string, termObj: SingleWord, blockOfWordObj: BlockWord[], n: number, sentenceId: number): void {
     const candidate: NormalizedCandidateTerm[] = [[term[0], term[1], termObj, normalizedWord]];
-    this.addOrUpdateComposedWord(new ComposedWord(candidate));
+    this.addOrUpdateComposedWord(new ComposedWord(candidate), sentenceId);
 
     const start = Math.max(0, blockOfWordObj.length - (n - 1));
     for (let index = blockOfWordObj.length - 1; index >= start; index -= 1) {
       candidate.push(blockOfWordObj[index]!);
       this.freqNs[candidate.length] = (this.freqNs[candidate.length] ?? 0) + 1;
-      this.addOrUpdateComposedWord(new ComposedWord([...candidate].reverse()));
+      this.addOrUpdateComposedWord(new ComposedWord([...candidate].reverse()), sentenceId);
     }
   }
 

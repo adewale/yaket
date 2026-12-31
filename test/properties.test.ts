@@ -111,6 +111,8 @@ describe("property-based invariants", () => {
             const ids = detail.sentenceIds ?? [];
             // No duplicates.
             expect(new Set(ids).size).toBe(ids.length);
+            expect(ids.length).toBeGreaterThan(0);
+            expect(ids.length).toBeLessThanOrEqual(detail.occurrences);
             // All non-negative.
             for (const id of ids) {
               expect(id).toBeGreaterThanOrEqual(0);

@@ -7,6 +7,8 @@ type NormalizedCandidateTerm = [tag: string, word: string, term: SingleWord | nu
 
 export class ComposedWord {
   readonly tags = new Set<string>();
+  /** Distinct sentences containing this entire normalized candidate, in document order. */
+  readonly sentenceIds: number[] = [];
   readonly kw: string;
   readonly uniqueKw: string;
   readonly size: number;

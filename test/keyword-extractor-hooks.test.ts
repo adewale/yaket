@@ -29,6 +29,39 @@ describe("KeywordExtractor hook boundaries", () => {
     expect(extractor.jaro("left", "right")).toBe(0.75);
   });
 
+  it("tracks complete phrases once per sentence while counting every occurrence", () => {
+    const extractor = new KeywordExtractor({ n: 2, top: 20 });
+    const result = extractor.extractKeywordDetails("Data science, data science. Data engineering. Open science. Data science.");
+
+    expect(result.find((entry) => entry.normalizedKeyword === "data science")).toMatchObject({
+      occurrences: 3,
+      sentenceIds: [0, 3],
+    });
+  });
+
+  it("keeps sentence IDs separate for surface forms sharing a term score", () => {
+    const extractor = new KeywordExtractor({ n: 1, dedupLim: 1 });
+    const result = extractor.extractKeywordDetails("Platform. Platforms.");
+
+    expect(result.find((entry) => entry.normalizedKeyword === "platform")?.sentenceIds).toEqual([0]);
+    expect(result.find((entry) => entry.normalizedKeyword === "platforms")?.sentenceIds).toEqual([1]);
+  });
+
+  it("passes phrase locations through the filter and scorer before truncation", () => {
+    const extractor = new KeywordExtractor({
+      n: 2,
+      top: 1,
+      candidateFilter: (candidate) => candidate.sentenceIds.length === 1,
+      keywordScorer(candidates) {
+        expect(candidates.length).toBeGreaterThan(1);
+        return candidates.filter((entry) => entry.normalizedKeyword === "data science");
+      },
+    });
+
+    const result = extractor.extractKeywordDetails("Data science. Data engineering. Open science.");
+    expect(result).toMatchObject([{ normalizedKeyword: "data science", sentenceIds: [0], occurrences: 1 }]);
+  });
+
   it("uses object-form keyword scorers", () => {
     const extractor = new KeywordExtractor({
       language: "en",

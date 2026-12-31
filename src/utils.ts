@@ -256,7 +256,10 @@ function isDecimalPoint(text: string, punctuationIndex: number): boolean {
 }
 
 function isInitialism(text: string, punctuationIndex: number): boolean {
-  const left = text.slice(0, punctuationIndex + 1);
+  // Only the last two letter/period pairs and the preceding character
+  // can affect this suffix match. Each code point takes at most two UTF-16
+  // units, so eight units suffice even with supplementary-plane letters.
+  const left = text.slice(Math.max(0, punctuationIndex - 7), punctuationIndex + 1);
   if (/(?:\b\p{L}\.){2,}$/u.test(left)) {
     return true;
   }

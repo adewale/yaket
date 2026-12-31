@@ -154,21 +154,31 @@ export class KeywordExtractor {
       .filter((candidate) => candidate.isValid())
       .sort((left, right) => compareCandidates(left, right));
 
+    // Filters and scorers see the full ranked list as before. Otherwise the
+    // result records and sentence ID copies are needed only for the winners.
+    if (this.candidateFilter == null && this.keywordScorer == null) {
+      return this.select(candidates, (candidate) => candidate.uniqueKw).map(toKeywordResult);
+    }
+
     const candidateDetails = candidates
       .map((candidate) => toKeywordResult(candidate))
       .filter((candidate) => this.candidateFilter?.(candidate) ?? true);
     const scoredCandidateDetails = this.keywordScorer == null ? candidateDetails : this.keywordScorer(candidateDetails);
 
+    return this.select(scoredCandidateDetails, (candidate) => candidate.normalizedKeyword);
+  }
+
+  private select<T>(candidates: T[], key: (candidate: T) => string): T[] {
     if (this.config.dedupLim >= 1) {
-      return scoredCandidateDetails.slice(0, this.config.top);
+      return candidates.slice(0, this.config.top);
     }
 
-    const resultSet: KeywordResult[] = [];
-    for (const candidate of scoredCandidateDetails) {
+    const resultSet: T[] = [];
+    for (const candidate of candidates) {
       let shouldAdd = true;
 
       for (const selected of resultSet) {
-        if (this.dedupFunction(candidate.normalizedKeyword, selected.normalizedKeyword) > this.config.dedupLim) {
+        if (this.dedupFunction(key(candidate), key(selected)) > this.config.dedupLim) {
           shouldAdd = false;
           break;
         }
@@ -271,16 +281,13 @@ function getKeywordScorer(strategy: KeywordScorer | ((candidates: KeywordResult[
 }
 
 function toKeywordResult(candidate: ComposedWord): KeywordResult {
-  const sentenceIds = [...new Set(candidate.terms.flatMap((term) => [...term.occurs.keys()]))].sort((left, right) => left - right);
-  const occurrences = candidate.tf;
-
   return {
     keyword: candidate.kw,
     normalizedKeyword: candidate.uniqueKw,
     score: candidate.h,
     ngramSize: candidate.size,
-    occurrences,
-    sentenceIds,
+    occurrences: candidate.tf,
+    sentenceIds: candidate.sentenceIds.slice(),
   };
 }
 

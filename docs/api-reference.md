@@ -40,6 +40,11 @@ Use this when you need normalized forms, sentence spread, or downstream weightin
 - `keyword`: original surface form as it appeared in the input text
 - `normalizedKeyword`: normalized lowercase form used for matching, deduplication, and downstream comparison
 
+`occurrences` counts every mention of the complete normalized keyword.
+`sentenceIds` lists the distinct zero-based sentence indices containing those
+mentions, in document order. A repeated phrase in one sentence contributes
+one index. Other sentences that contain only part of the phrase are excluded.
+
 ### `KeywordExtractor`
 
 Reusable extractor for repeated calls with the same configuration.

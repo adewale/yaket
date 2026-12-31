@@ -48,6 +48,20 @@ describe("tokenizer and sentence splitting parity", () => {
     ]);
   });
 
+  it("preserves initialism boundaries after long prefixes and supplementary characters", () => {
+    const prefix = "Earlier sentence. ".repeat(40);
+    const earlier = Array<string>(40).fill("Earlier sentence.");
+    expect(splitSentences(prefix + "The U.S.A. team won. Next.")).toEqual([
+      ...earlier, "The U.S.A. team won.", "Next.",
+    ]);
+    expect(splitSentences(prefix + "😀A.B. team won. Next.")).toEqual([
+      ...earlier, "😀A.B. team won.", "Next.",
+    ]);
+    expect(splitSentences(prefix + "See oneA.B. Next.")).toEqual([
+      ...earlier, "See oneA.B.", "Next.",
+    ]);
+  });
+
   it("splits ellipsis-delimited sentences like segtok", () => {
     expect(splitSentences("Wait... what happened? Really...")).toEqual([
       "Wait...",
