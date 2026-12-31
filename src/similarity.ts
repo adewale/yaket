@@ -35,7 +35,7 @@ export interface SimilarityCache {
 }
 
 /**
- * Creates an isolated similarity cache bounded by `maxSize` (default 20000).
+ * Creates an isolated LRU similarity cache bounded by `maxSize` (default 20000).
  *
  * Useful for long-running workers that want bounded per-request caches, for
  * tests that need to avoid leaking state into the module-level default, and
@@ -80,7 +80,7 @@ export class Levenshtein {
    */
   static ratio(seq1: string, seq2: string, cache: SimilarityCache = defaultCache): number {
     const key = cacheKey(seq1, seq2);
-    const cached = cache.ratio.get(key);
+    const cached = getCached(cache.ratio, key);
     if (cached != null) {
       return cached;
     }
@@ -118,7 +118,7 @@ export function levenshteinSimilarity(cand1: string, cand2: string, cache: Simil
  */
 export function sequenceSimilarity(cand1: string, cand2: string, cache: SimilarityCache = defaultCache): number {
   const key = cacheKey(cand1, cand2);
-  const cached = cache.sequence.get(key);
+  const cached = getCached(cache.sequence, key);
   if (cached != null) {
     return cached;
   }
@@ -182,7 +182,7 @@ export function sequenceSimilarity(cand1: string, cand2: string, cache: Similari
  */
 export function jaroSimilarity(first: string, second: string, cache: SimilarityCache = defaultCache): number {
   const key = cacheKey(first, second);
-  const cached = cache.jaro.get(key);
+  const cached = getCached(cache.jaro, key);
   if (cached != null) {
     return cached;
   }
@@ -258,7 +258,7 @@ function cacheKey(first: string, second: string): string {
 }
 
 function cachedDistance(first: Characters, second: Characters, cache: SimilarityCache, key: string): number {
-  const cached = cache.distance.get(key);
+  const cached = getCached(cache.distance, key);
   if (cached != null) {
     return cached;
   }
@@ -350,6 +350,16 @@ export function countSpaces(value: Characters): number {
     }
   }
   return count;
+}
+
+function getCached(cache: Map<string, number>, key: string): number | undefined {
+  const value = cache.get(key);
+  if (value !== undefined) {
+    // Map iteration is insertion ordered. Move even zero-score hits to the back.
+    cache.delete(key);
+    cache.set(key, value);
+  }
+  return value;
 }
 
 function setBoundedCache(cache: Map<string, number>, key: string, value: number, maxSize: number): void {

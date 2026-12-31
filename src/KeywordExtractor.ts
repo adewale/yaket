@@ -165,8 +165,8 @@ export class KeywordExtractor {
       .filter((candidate) => this.candidateFilter?.(candidate) ?? true);
     const scoredCandidateDetails = this.keywordScorer == null ? candidateDetails : this.keywordScorer(candidateDetails);
 
-    if (this.keywordScorer && scoredCandidateDetails.some((candidate) => !Number.isFinite(candidate.score))) {
-      throw new RangeError("keywordScorer must return finite scores");
+    if (scoredCandidateDetails.some((candidate) => !Number.isFinite(candidate.score))) {
+      throw new RangeError("candidateFilter and keywordScorer must preserve finite scores");
     }
     return this.select(scoredCandidateDetails, (candidate) => candidate.normalizedKeyword);
   }
@@ -251,7 +251,14 @@ export function createKeywordExtractor(options: KeywordExtractorOptions = {}): K
 export { Levenshtein };
 
 function getStrategyFunction(strategy: SimilarityStrategy | DedupFunction): DedupFunction {
-  return typeof strategy === "function" ? strategy : strategy.compare.bind(strategy);
+  const compare = typeof strategy === "function" ? strategy : strategy.compare.bind(strategy);
+  return (left, right) => {
+    const score = compare(left, right);
+    if (!Number.isFinite(score)) {
+      throw new RangeError("dedupStrategy must return a finite similarity score");
+    }
+    return score;
+  };
 }
 
 function composeTextProcessor(

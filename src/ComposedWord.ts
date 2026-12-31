@@ -61,7 +61,12 @@ export class ComposedWord {
   /**
    * Computes the final YAKE multi-word score.
    */
-  updateH(features?: readonly FeatureName[] | null, isVirtual = false): void {
+  updateH(features?: readonly FeatureName[] | null, isVirtual = this.tf === 0): void {
+    this.h = this.computeH(features, isVirtual);
+  }
+
+  /** Calculate without publishing the score until a scoring pass succeeds. */
+  computeH(features?: readonly FeatureName[] | null, isVirtual = this.tf === 0): number {
     let sumH = 0;
     let prodH = 1;
     let remainingOffset = 1;
@@ -103,7 +108,11 @@ export class ComposedWord {
       tfUsed = tfs.length === 0 ? 1 : tfs.reduce((sum, value) => sum + value, 0) / tfs.length;
     }
 
-    this.h = prodH / ((sumH + 1) * tfUsed);
+    const score = prodH / ((sumH + 1) * tfUsed);
+    if (!Number.isFinite(score)) {
+      throw new RangeError("Composed keyword score must be finite. Check term scores and frequencies.");
+    }
+    return score;
   }
 }
 

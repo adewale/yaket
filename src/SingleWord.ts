@@ -6,6 +6,7 @@ import { DirectedGraph } from "./graph.js";
 const LOG_THREE = 1.0986122886681098;
 
 interface GraphMetrics {
+  revision: number;
   wdr: number;
   wir: number;
   pwr: number;
@@ -70,6 +71,7 @@ export class SingleWord {
 
     occurrences.push([posSent, posText]);
     this.tf += 1;
+    this.g.recordOccurrence();
 
     if (tag === "a") {
       this.tfA += 1;
@@ -114,7 +116,7 @@ export class SingleWord {
   }
 
   private getGraphMetrics(): GraphMetrics {
-    if (this.graphMetricsCache != null) {
+    if (this.graphMetricsCache?.revision === this.g.revision) {
       return this.graphMetricsCache;
     }
 
@@ -126,7 +128,7 @@ export class SingleWord {
     const wil = this.g.inWeightSum(this.id);
     const pwl = wil === 0 ? 0 : wdl / wil;
 
-    this.graphMetricsCache = { wdr, wir, pwr, wdl, wil, pwl };
+    this.graphMetricsCache = { revision: this.g.revision, wdr, wir, pwr, wdl, wil, pwl };
     return this.graphMetricsCache;
   }
 }

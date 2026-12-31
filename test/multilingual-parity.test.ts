@@ -58,33 +58,30 @@ describe("multilingual property invariants", () => {
     );
   });
 
-  it("returns deterministic results across repeated runs for the same language input", () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...sampleLanguages),
-        fc.string({ unit: "grapheme", minLength: 8, maxLength: 200 }),
-        (language, text) => {
-          const first = extractKeywords(text, { language, n: 3, top: 10 });
-          const second = extractKeywords(text, { language, n: 3, top: 10 });
-          expect(second).toEqual(first);
-        },
-      ),
-      { numRuns: 60 },
-    );
+  it("returns the exact pinned prefix for arbitrary document and top combinations", () => {
+    fc.assert(fc.property(
+      fc.constantFrom(...multilingualCases),
+      fc.integer({ min: 1, max: 10 }),
+      ({ language, text, expected }, top) => {
+        const options = { language, n: 3, top };
+        const first = extractKeywords(text, options);
+        expect(first.map(([k]) => k)).toEqual(expected.slice(0, top));
+        expect(extractKeywords(text, options)).toEqual(first);
+      },
+    ));
   });
 
-  it("respects the top option as a hard upper bound across languages", () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...sampleLanguages),
-        fc.string({ unit: "grapheme", minLength: 8, maxLength: 200 }),
-        fc.integer({ min: 1, max: 8 }),
-        (language, text, top) => {
-          const result = extractKeywords(text, { language, n: 3, top });
-          expect(result.length).toBeLessThanOrEqual(top);
-        },
-      ),
-      { numRuns: 60 },
-    );
+  it("keeps the generated content words and removes only the supplied stopword", () => {
+    const words = ["analyse", "science", "città", "машина", "εργασία", "数据分析", "المعلومات", "índice"];
+    fc.assert(fc.property(
+      fc.constantFrom(...sampleLanguages),
+      fc.shuffledSubarray(words, { minLength: 3 }),
+      fc.integer({ min: 1, max: 4 }),
+      (language, [stop, ...content], repeats) => {
+        const text = [stop!, ...content, ...Array<string>(repeats).fill(content[0]!)].join(" ");
+        const actual = extractKeywords(text, { language, stopwords: [stop!], top: words.length, n: 1, dedupLim: 1 });
+        expect(actual.map(([k]) => k).sort()).toEqual([...content].sort());
+      },
+    ));
   });
 });

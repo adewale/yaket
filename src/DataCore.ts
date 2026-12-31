@@ -43,6 +43,9 @@ export class DataCore {
   numberOfWords = 0;
 
   private candidateOrder = 0;
+  private scoredRevision: number | undefined;
+  private termFeatures: readonly FeatureName[] | null | undefined;
+  private scoring = false;
 
   /**
    * Builds document state used by the YAKE scoring pipeline.
@@ -58,10 +61,6 @@ export class DataCore {
     this.singleWordScorer = config.singleWordScorer ?? null;
     this.multiWordScorer = config.multiWordScorer ?? null;
     this.language = config.language ?? DEFAULT_YAKE_OPTIONS.language;
-
-    for (let index = 1; index <= n; index += 1) {
-      this.freqNs[index] = 0;
-    }
 
     this.build(text, config.windowSize ?? DEFAULT_YAKE_OPTIONS.windowSize, n);
   }
@@ -117,6 +116,7 @@ export class DataCore {
    * Computes single-word YAKE features.
    */
   buildSingleTermsFeatures(features?: readonly FeatureName[] | null): void {
+    this.assertIdle();
     // maxTf includes stopwords. The mean and standard deviation exclude them.
     let maxTf = 0;
     let totalTf = 0;
@@ -129,6 +129,8 @@ export class DataCore {
       }
     }
     if (count === 0) {
+      this.scoredRevision = this.g.revision;
+      this.termFeatures = features == null ? features : [...features];
       return;
     }
 
@@ -145,28 +147,71 @@ export class DataCore {
       ? { maxTf, avgTf, stdTf, numberOfSentences: this.numberOfSentences }
       : { maxTf, avgTf, stdTf, numberOfSentences: this.numberOfSentences, features };
 
-    for (const term of this.terms.values()) {
-      if (this.singleWordScorer == null) {
+    const scorer = this.singleWordScorer;
+    if (scorer) {
+      this.scoreBatch(this.terms.values(), (term) => finiteScore(scorer.score(term, context), "singleWordScorer"));
+    } else {
+      for (const term of this.terms.values()) {
         term.updateH(context, features);
-      } else {
-        term.h = finiteScore(this.singleWordScorer.score(term, context), "singleWordScorer");
       }
     }
+    this.scoredRevision = this.g.revision;
+    this.termFeatures = features == null ? features : [...features];
   }
 
   /**
    * Computes multi-word YAKE features.
    */
   buildMultTermsFeatures(features?: readonly FeatureName[] | null): void {
+    this.assertIdle();
+    if (this.scoredRevision !== this.g.revision) {
+      this.buildSingleTermsFeatures(this.scoredRevision == null ? features : this.termFeatures);
+    }
+    const scorer = this.multiWordScorer;
+    if (scorer || this.singleWordScorer) {
+      const candidates = [...this.candidates.values()].filter((candidate) => candidate.isValid());
+      this.scoreBatch(candidates, (candidate) => scorer
+        ? finiteScore(scorer.score(candidate, features === undefined ? {} : { features }), "multiWordScorer")
+        : candidate.computeH(features));
+      return;
+    }
     for (const candidate of this.candidates.values()) {
       if (candidate.isValid()) {
-        if (this.multiWordScorer == null) {
-          candidate.updateH(features);
-        } else {
-          const score = this.multiWordScorer.score(candidate, features === undefined ? {} : { features });
-          candidate.h = finiteScore(score, "multiWordScorer");
+        candidate.updateH(features);
+      }
+    }
+  }
+
+  /** A failed hook must not leave earlier items with the next round's scores. */
+  private scoreBatch<T extends { h: number }>(items: Iterable<T>, score: (item: T) => number): void {
+    const revision = this.g.revision;
+    const pending: Array<[T, number]> = [];
+    this.scoring = true;
+    try {
+      for (const item of items) {
+        // A hook can call updateH to obtain the built-in score. Restore the
+        // old score even if it then throws, until the whole pass succeeds.
+        const previous = item.h;
+        try {
+          pending.push([item, score(item)]);
+        } finally {
+          item.h = previous;
+        }
+        if (this.g.revision !== revision) {
+          throw new Error("The co-occurrence graph changed during scoring.");
         }
       }
+      for (const [item, value] of pending) {
+        item.h = value;
+      }
+    } finally {
+      this.scoring = false;
+    }
+  }
+
+  private assertIdle(): void {
+    if (this.scoring) {
+      throw new Error("Cannot modify or rescore DataCore from a scoring hook.");
     }
   }
 
@@ -196,6 +241,7 @@ export class DataCore {
     term.stopword = isStopword;
 
     if (saveNonSeen) {
+      this.assertIdle();
       this.g.addNode(term.id);
       this.terms.set(uniqueTerm, term);
     }
@@ -204,12 +250,17 @@ export class DataCore {
   }
 
   addCooccur(leftTerm: SingleWord, rightTerm: SingleWord): void {
+    this.assertIdle();
     this.g.incrementEdge(leftTerm.id, rightTerm.id);
     leftTerm.invalidateGraphCache();
     rightTerm.invalidateGraphCache();
   }
 
   addOrUpdateComposedWord(candidate: ComposedWord, sentenceId?: number): void {
+    this.assertIdle();
+    if (sentenceId != null && (!Number.isSafeInteger(sentenceId) || sentenceId < 0)) {
+      throw new RangeError("sentenceId must be a non-negative safe integer.");
+    }
     const existing = this.candidates.get(candidate.uniqueKw);
 
     if (existing == null) {
@@ -222,10 +273,19 @@ export class DataCore {
 
     const stored = existing ?? candidate;
     stored.tf += 1;
-    // Generation visits sentences in order. Repeated mentions in the same
-    // sentence count towards tf but contribute just one sentence ID.
-    if (sentenceId != null && stored.sentenceIds.at(-1) !== sentenceId) {
-      stored.sentenceIds.push(sentenceId);
+    // Ordinary generation appends in order. Public callers may replay
+    // earlier mentions, which count towards tf but must keep IDs unique.
+    const ids = stored.sentenceIds;
+    const last = ids.at(-1);
+    if (sentenceId != null) {
+      if (last == null || sentenceId > last) {
+        ids.push(sentenceId);
+      } else if (sentenceId < last) {
+        const index = ids.findIndex((id) => id >= sentenceId);
+        if (ids[index] !== sentenceId) {
+          ids.splice(index, 0, sentenceId);
+        }
+      }
     }
   }
 
@@ -240,6 +300,10 @@ export class DataCore {
     }
 
     this.numberOfSentences = this.sentencesStr.length;
+    // A configured maximum can far exceed the text. No candidate can
+    // cross a sentence, so allocate counters only for feasible lengths.
+    const longest = this.sentencesStr.reduce((max, tokens) => Math.max(max, tokens.length), 0);
+    for (let size = 1; size <= Math.min(n, longest); size++) this.freqNs[size] = 0;
 
     let posText = 0;
     for (const [sentenceId, sentence] of this.sentencesStr.entries()) {

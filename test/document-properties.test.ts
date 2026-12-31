@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   extractFromDocument, extractFromDocuments, extractFromDocumentStream,
-  serializeDocumentKeywordResult, type InputDocument,
+  serializeDocumentKeywordResult, type DocumentExtractionOptions, type InputDocument,
 } from "../src/index.js";
 
 function* stopwords() {
@@ -15,6 +15,84 @@ async function* asStream(items: InputDocument[]) {
 }
 
 describe("document pipeline invariants", () => {
+  it("preserves original identity when hooks edit their document", async () => {
+    const metadata = { source: "notes" };
+    const doc = (): InputDocument => ({ id: "a", title: "Original", body: "Alpha beta gamma", metadata });
+    const hooks: DocumentExtractionOptions = {
+      beforeExtractText(text, context) {
+        context.document.id = "renamed";
+        return text;
+      },
+      afterExtractKeywords(keywords, context) {
+        context.document.title = "Rewritten";
+        return keywords;
+      },
+    };
+    const results = [extractFromDocument(doc(), hooks), ...extractFromDocuments([doc()], hooks)];
+    for await (const item of extractFromDocumentStream(asStream([doc()]), hooks)) results.push(item);
+    expect(results).toHaveLength(3);
+    for (const item of results) {
+      expect(item).toMatchObject({ id: "a", title: "Original" });
+      expect(item.metadata).toBe(metadata);
+    }
+  });
+
+  it("uses one options snapshot for cached and new languages in a batch", () => {
+    const docs = ["en", "de", "en"].map((language) => ({ id: language, language, body: "Alpha beta gamma" }));
+    const options: DocumentExtractionOptions = {
+      top: 1,
+      afterExtractKeywords(keywords) {
+        this.top = 2;
+        return keywords;
+      },
+    };
+    expect(extractFromDocuments(docs, options).map((item) => item.keywords.length)).toEqual([1, 1, 1]);
+  });
+
+  it("keeps stream options and hooks stable across consumer edits", async () => {
+    const languages = fc.shuffledSubarray(["en", "de", "fr"], { minLength: 2 });
+    await fc.assert(fc.asyncProperty(languages, fc.integer({ min: 2, max: 8 }), async (distinct, repeats) => {
+      // Always encounter a new language after the edit, then reuse the first.
+      // With no features the words tie and beta wins by insertion order.
+      const sequence = [...distinct, distinct[0]!];
+      const body = "beta " + "alpha ".repeat(repeats);
+      const docs = sequence.map((language, i) => ({ id: String(i), language, body }));
+      const features = ["wfreq" as const];
+      const options: DocumentExtractionOptions = { top: 2, n: 1, features };
+      const observed: string[] = [];
+      for await (const item of extractFromDocumentStream(asStream(docs), options)) {
+        observed.push(item.language);
+        expect(item.keywords.map((k) => k.keyword)).toEqual(["alpha", "beta"]);
+        // For frequencies [1, repeats], mean + population stddev = repeats.
+        expect(item.keywords[0]!.score).toBe(0.5);
+        expect(item.keywords[1]!.score).toBeCloseTo(repeats / (repeats + 1), 14);
+        options.top = 1;
+        options.language = "it";
+        options.afterExtractKeywords = () => [];
+        features.length = 0;
+      }
+      expect(observed).toEqual(sequence);
+    }), { numRuns: 20 });
+  });
+
+  it("serves queued pulls before return, closes the source once and skips later pulls", async () => {
+    const events: string[] = [];
+    async function* source() {
+      try {
+        for (const id of ["a", "b", "c"]) {
+          events.push(id);
+          yield { id, body: "Alpha" };
+        }
+      } finally {
+        events.push("closed");
+      }
+    }
+    const stream = extractFromDocumentStream(source());
+    const replies = await Promise.all([stream.next(), stream.next(), stream.return(undefined), stream.next()]);
+    expect(replies.map((item) => item.done ? "done" : item.value.id)).toEqual(["a", "b", "done", "done"]);
+    expect(events).toEqual(["a", "b", "closed"]);
+  });
+
   it("extracts each yielded value before the producer reuses its object", () => {
     const doc = { id: "a", body: "alpha" };
     function* reused() {

@@ -74,7 +74,7 @@ describe("SingleWord scoring state", () => {
     expect(term.h).toBeCloseTo(0.5156879305428768, 12);
   });
 
-  it("uses the graph metrics cache until explicitly invalidated", () => {
+  it("invalidates graph metrics for direct edits and explicit resets", () => {
     const graph = new DirectedGraph();
     const left = new SingleWord("left", 0, graph);
     const term = new SingleWord("alpha", 1, graph);
@@ -91,7 +91,8 @@ describe("SingleWord scoring state", () => {
 
     graph.incrementEdge(left.id, term.id, 4);
     term.updateH({ maxTf: 2, avgTf: 1, stdTf: 0, numberOfSentences: 2 }, null);
-    expect(term.h).toBe(cachedH);
+    expect(term.h).toBeGreaterThan(cachedH);
+    expect(term.wrel).toBeCloseTo(2.25, 12);
 
     term.invalidateGraphCache();
     term.updateH({ maxTf: 2, avgTf: 1, stdTf: 0, numberOfSentences: 2 }, null);

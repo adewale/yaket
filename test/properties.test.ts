@@ -1,7 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { extractKeywordDetails, extractYakeKeywords, type KeywordResult } from "../src/index.js";
+import {
+  createSimilarityCache, extractKeywordDetails, extractYakeKeywords, jaroSimilarity,
+  levenshteinSimilarity, sequenceSimilarity, type KeywordResult,
+} from "../src/index.js";
 
 // Real, repeated words exercise aggregation, unlike unconstrained short strings
 // which often produce no candidates. The generator itself supplies the oracle.
@@ -41,19 +44,29 @@ describe("property-based invariants", () => {
     }));
   });
 
-  it("returns exactly the requested prefix with and without deduplication", () => {
+  it("returns the greedy survivors in rank order, with a strict threshold and top applied last", () => {
+    const measures = { seqm: sequenceSimilarity, jaro: jaroSimilarity, levs: levenshteinSimilarity };
     fc.assert(fc.property(
       sentences, fc.integer({ min: 1, max: 12 }),
-      fc.constantFrom("seqm", "jaro", "levs"), fc.constantFrom(0, 0.5, 0.9, 1),
-      (parts, top, dedupFunc, dedupLim) => {
-        const text = textOf(parts);
-        const options = { dedupFunc, dedupLim, stopwords: [] };
-        const full = extractKeywordDetails(text, { ...options, top: 200 });
-        expect(full.length).toBeGreaterThan(0);
-        const prefix = extractKeywordDetails(text, { ...options, top });
-        expect(prefix).toEqual(full.slice(0, top));
-        expect(new Set(full.map((item) => item.normalizedKeyword)).size).toBe(full.length);
-        for (let i = 1; i < full.length; i++) expect(full[i]!.score).toBeGreaterThanOrEqual(full[i - 1]!.score);
+      fc.constantFrom("seqm" as const, "jaro" as const, "levs" as const), fc.constantFrom<number | "exact">(0, 0.5, 0.9, 1, "exact"),
+      (parts, top, dedupFunc, limit) => {
+        const text = textOf([["model", "models", "modern"], ...parts]);
+        const raw = extractKeywordDetails(text, { stopwords: [], dedupLim: 1, top: 200 });
+        expect(raw.length).toBeGreaterThan(2);
+        expect(new Set(raw.map((item) => item.normalizedKeyword)).size).toBe(raw.length);
+        for (let i = 1; i < raw.length; i++) expect(raw[i]!.score).toBeGreaterThanOrEqual(raw[i - 1]!.score);
+
+        const cache = createSimilarityCache();
+        const measure = (a: KeywordResult, b: KeywordResult) =>
+          measures[dedupFunc](a.normalizedKeyword, b.normalizedKeyword, cache);
+        const dedupLim = limit === "exact" ? measure(raw[0]!, raw[1]!) : limit;
+        const expected: KeywordResult[] = [];
+        for (const candidate of raw) {
+          if (expected.every((winner) => measure(candidate, winner) <= dedupLim)) expected.push(candidate);
+          if (expected.length === top) break;
+        }
+        const result = extractKeywordDetails(text, { dedupFunc, dedupLim, stopwords: [], top });
+        expect(result).toEqual(expected);
       },
     ));
   });

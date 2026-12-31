@@ -1,8 +1,41 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { clearSimilarityCaches, createSimilarityCache, extractKeywords, getSimilarityCacheStats, jaroSimilarity, Levenshtein, sequenceSimilarity } from "../src/index.js";
 
 describe("similarity cache diagnostics", () => {
+  it("evicts the least recently used pair after hits, including zero scores", () => {
+    const cache = createSimilarityCache({ maxSize: 2 });
+    for (const key of ["a", "b", "a", "c"]) {
+      sequenceSimilarity(key, "z", cache);
+      jaroSimilarity(key, "z", cache);
+      Levenshtein.distance(key, "z", cache);
+      Levenshtein.ratio(key, "z", cache);
+    }
+    for (const map of [cache.sequence, cache.jaro, cache.distance, cache.ratio]) {
+      expect([...map.keys()]).toEqual(["a\0z", "c\0z"]);
+    }
+  });
+
+  it("retains the most recently accessed distinct pairs across reversed hits and clears", () => {
+    fc.assert(fc.property(fc.integer({ min: 1, max: 3 }), fc.array(fc.constantFrom("a", "b", "c", "d", "clear")), (maxSize, calls) => {
+      const cache = createSimilarityCache({ maxSize });
+      const history: string[] = [];
+      for (const key of calls) {
+        if (key === "clear") {
+          cache.clear();
+          history.length = 0;
+        } else {
+          if (history.length % 2) sequenceSimilarity(key, "z", cache);
+          else sequenceSimilarity("z", key, cache);
+          history.push(key + "\0z");
+        }
+        const newest = [...new Set([...history].reverse())].slice(0, maxSize);
+        expect([...cache.sequence.keys()]).toEqual(newest.reverse());
+      }
+    }));
+  });
+
   it("validates isolated cache size options", () => {
     expect(() => createSimilarityCache({ maxSize: 0 })).toThrow(/positive integer/);
     expect(() => createSimilarityCache({ maxSize: 1.5 })).toThrow(/positive integer/);
