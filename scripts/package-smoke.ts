@@ -7,7 +7,8 @@
 // coupling.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmdirSync, symlinkSync, unlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -40,6 +41,22 @@ async function main(): Promise<void> {
   const help = runCli("--help");
   assert.equal(help.status, 0, `yaket --help exited ${help.status}: ${help.stderr}`);
   assert.match(help.stdout, /Usage: yaket/);
+
+  // npm installs Unix commands as symlinks. Node resolves the module path
+  // but leaves the link in argv[1], unlike a direct dist/cli.js invocation.
+  if (process.platform !== "win32") {
+    const bin = mkdtempSync(join(tmpdir(), "yaket bin "));
+    const link = join(bin, "yaket");
+    try {
+      symlinkSync(dist("cli.js"), link);
+      const installed = spawnSync(process.execPath, [link, "--help"], { encoding: "utf8" });
+      assert.equal(installed.status, 0, installed.stderr);
+      assert.equal(installed.stdout, help.stdout, "installed symlink must invoke the CLI");
+    } finally {
+      if (existsSync(link)) unlinkSync(link);
+      rmdirSync(bin);
+    }
+  }
 
   const text = runCli("--text-input", "Cloudflare Workers execute close to users.", "--top", "3");
   assert.equal(text.status, 0, `yaket --text-input exited ${text.status}: ${text.stderr}`);

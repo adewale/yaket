@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     include: ["test/cli.test.ts"],
     coverage: {
+      enabled: true,
       provider: "v8",
       include: ["src/cli.ts"],
       reporter: ["text", "json-summary"],
