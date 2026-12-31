@@ -24,7 +24,7 @@ Yaket already includes the core YAKE pipeline:
 - dedup helpers and deterministic ordering
 - bundled stopwords
 - regression fixtures plus Python differential tests on frozen samples
-- multilingual head-parity locks against upstream YAKE 0.7.x for `pt`, `de`, `es`, `it`, `fr`, `nl`, `ru`, `ar` (`test/multilingual-parity.test.ts`)
+- full top-k comparisons with pinned Python YAKE on 32 documents across nine languages
 - per-language Yaket-vs-Python benchmark and report (`scripts/benchmark-multilingual.ts`, `docs/benchmarks/multilingual.md`)
 - broader property coverage for Unicode, emoji, CJK, long-document, dedup, and multilingual invariants
 - pluggable hooks for text processing, normalization, similarity, scoring, and filtering, including independent `SentenceSplitter` and `Tokenizer` overrides
@@ -66,7 +66,7 @@ These are the highest-value enhancements needed to match upstream Python YAKE mo
 1. Port more of the upstream corpus into fixture tests.
 2. Continue expanding parity checks for floating-point tolerance handling and multilingual ranking stability.
    Note: tracked `seqm` differential parity, harder Unicode punctuation/tokenizer cases, and the English near-tie ordering regressions are now covered by regression tests.
-3. Multilingual validation: head-parity locks against upstream Python YAKE 0.7.x are now in place for `pt`, `de`, `es`, `it`, `fr`, `nl`, `ru`, `ar` (`test/multilingual-parity.test.ts`). The headline tokenizer-driven Portuguese drift in upstream `test_n3_PT` has been closed (first 9 candidates exact-match upstream). Remaining drift items are tracked in `TODO.md` (mid-rank `seqm` dedup divergence, Arabic tie-break ordering when multiple candidates share byte-identical scores).
+3. Extend the multilingual differential corpus beyond the 350 checked positions, especially long-form raw text. See [known differences](algorithm-drift.md).
 
 ### Tier 2: Remaining upstream-facing feature gaps
 
@@ -387,31 +387,13 @@ From `ANTIPATTERNS.md`, explicitly avoid:
 4. snapshotting unreadable output that no one reviews
 5. letting docs drift away from the real API
 
-## Benchmark Continuation
+## Benchmarks and remaining work
 
-Yaket already includes benchmark scripts and checked-in reports for Komoroske, multilingual single-paragraph parity, and Inspec/SemEval dataset-oriented comparisons.
+Checked-in reports cover the Komoroske archive, multiple documents across
+nine languages, 50 test documents each from Inspec and SemEval, and the
+Worker bundle size. The [state-machine audit](../verification/README.md)
+records the bounded checks and their limitations.
 
-Remaining benchmark work:
-
-1. expand the multilingual benchmark beyond a single representative paragraph per language to a multi-document corpus per language.
-2. keep comparing Yaket against upstream Python YAKE, TF-IDF, and the Bobbin baseline on new corpora.
-3. add more adoption-focused benchmark notes when Bobbin integration validation is run.
-4. add explicit bundle-size reporting if edge adopters need it.
-
-## Remaining Sequence
-
-Recommended next implementation order:
-
-1. expand fixture corpus and Python differential testing (English long-form, multilingual long-form).
-2. deepen mutation-survival in scoring and dedup modules with periodic Stryker passes.
-3. keep Bobbin integration validation current as Bobbin evolves.
-4. investigate the residual mid-rank Portuguese `seqm` dedup divergence and the Arabic tie-break ordering captured in `TODO.md`.
-5. evaluate whether a fuller optional lemmatization implementation is justified (see `docs/lemmatization-evaluation.md`).
-6. add any remaining package/runtime hardening that real adopters need.
-
-## Remaining Deliverables
-
-1. broader reviewed fixture corpus, especially for multilingual and tokenizer-edge texts beyond the current per-language paragraph.
-2. keep Bobbin repo integration validation current as Bobbin changes.
-3. multi-document multilingual benchmark report.
-4. stronger mutation/property coverage reporting for scoring and dedup modules.
+[TODO.md](../TODO.md) tracks remaining corpus, adoption, mutation-testing
+and lemmatization work. When comparing performance, use the same corpus,
+options and cache state, and record the runtime version.

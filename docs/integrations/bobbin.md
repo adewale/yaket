@@ -50,22 +50,31 @@ rename, with no behavior change on the canonical API.
 If Bobbin only consumes Yaket through `extractYakeKeywords()`, the upgrade
 is a version bump with no code changes.
 
-## Migration path
+## Validated migration
 
-Recommended adoption sequence:
+[Bobbin at 0a94fe9](https://github.com/adewale/bobbin/tree/0a94fe9b00562e9701b8eb89f02b5aa1ea1966bb)
+declares Yaket 0.4.x. Its runtime adapter writes to `extractor.config.top`
+and `extractor.config.n`, which TypeScript rejects on the current readonly
+configuration. Construct each extractor with `{ top, n }` and the existing
+strategy options. Reuse a cached extractor only when both limits match.
+Replacing the entry on a mismatch keeps one extractor per mode.
 
-1. Replace Bobbin's current `extractYakeKeywords()` implementation with Yaket's wrapper behind the same interface.
-2. Run Bobbin's existing tests around:
-   - `topic-extractor`
-   - `topic-system`
-   - `topic-quality`
-   - taxonomy and noise filtering
-3. Add regression tests for any topic-quality regressions discovered in newsletter-style text.
-4. Only after the wrapper is stable, consider using richer Yaket APIs directly.
+With the local Yaket build installed in an isolated Bobbin checkout, this
+adapter change passed type checking and all 201 tests in 13 Worker files.
+The checks used Bobbin's existing modes and the following commands.
 
-Yaket has now been run through Bobbin's YAKE, topic-extractor, topic-system, and extraction-quality tests in the Bobbin reference checkout via the Bobbin adapter path.
+```sh
+npm run typecheck
+npm test -- --maxWorkers=1 src/services/yake*.test.ts \
+  src/services/topic-extractor*.test.ts src/services/topic-system.test.ts \
+  src/services/topic-quality*.test.ts src/services/extraction-quality.test.ts \
+  src/services/taxonomy.test.ts src/services/topic-normalize.test.ts
+```
 
-Remaining follow-up: keep that validation current as Bobbin evolves.
+Keep Bobbin's separate naive mode for this migration. In a separate experiment,
+replacing that implementation with the Yaket wrapper changed the number
+of rejected duplicate slugs in `topic-extractor.test.ts`. The remaining
+200 tests passed. Review that diagnostic before changing the mode's semantics.
 
 ## Example integration
 

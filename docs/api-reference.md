@@ -49,6 +49,26 @@ one index. Other sentences that contain only part of the phrase are excluded.
 
 Reusable extractor for repeated calls with the same configuration.
 
+Built-in ranking uses increasing score, then first occurrence on exact ties.
+A custom keyword scorer can change the order before deduplication. The
+deduplicator removes a candidate when its similarity to any selected winner
+is strictly greater than the threshold. A threshold of one or more bypasses
+deduplication. All built-in similarity measures use Unicode code points.
+Term, phrase, reranking and similarity hooks must return finite scores.
+
+Count options are positive safe integers. The feature list is copied at
+construction. An empty list is supported. See [scoring rules](algorithm-drift.md)
+for zero denominators, wider windows and multi-stopword phrases.
+
+For low-level callers, `DataCore.buildMultTermsFeatures` computes missing
+single-term scores and refreshes them after graph or occurrence changes.
+Use `buildSingleTermsFeatures` to change the selected term features.
+Each custom scoring pass commits its scores after all callbacks succeed.
+Treat the graph, term fields and candidate maps as read-only inside callbacks.
+Changes made independently by callbacks cannot be rolled back.
+The low-level `freqNs` table allocates counters only up to the smaller of
+the requested n-gram length and the longest tokenized sentence.
+
 ### `createKeywordExtractor(options?)`
 
 Factory helper for codebases that prefer pure-construction helpers over `new`.
@@ -132,6 +152,14 @@ All three resolve language with the same precedence rule:
 `options.language ?? document.language ?? "en"`. The explicit option always
 wins. The hook contexts (`beforeExtractText`, `afterExtractKeywords`)
 report exactly the language the underlying extractor used.
+
+The default text preparation separates title and body with a paragraph
+break. A batch consumes its input once, processing each item before asking
+for the next. Options, feature names and stopword values are captured at
+batch start or at the first stream pull, before awaiting the source. A later
+language change uses that same snapshot. Returned IDs and titles reflect
+the document before hooks run. Metadata and strategy objects retain their
+references. Use fresh metadata objects when reusing input records.
 
 `DocumentExtractionOptions` also supports:
 

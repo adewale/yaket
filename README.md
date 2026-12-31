@@ -406,13 +406,15 @@ Current checked-in reports:
 Additional dataset-oriented benchmark support is available for Inspec and SemEval-style evaluation via `scripts/benchmark-datasets.ts`.
 
 ```bash
-npm run benchmark:datasets
+npm run benchmark:datasets          # first 50 test rows per dataset
+npm run benchmark:datasets:write    # refresh both tracked dataset sections
 ```
 
 A per-language Python-YAKE parity benchmark (English, German, Spanish, French, Italian, Portuguese, Dutch, Russian, Arabic) is available via:
 
 ```bash
 npm run benchmark:multilingual
+npm run benchmark:core              # short and long inputs, cold and warm caches
 ```
 
 A bundle-size report (worker-target, ESM, gzipped) is available via:
@@ -446,13 +448,14 @@ npm run benchmark
 - Contributing: `CONTRIBUTING.md`
 - Roadmap: `docs/roadmap.md`
 - Deferred work: `TODO.md`
+- [Everystate audit, model checks and trace replays](verification/README.md)
 - Audit notes: `docs/audits/implementation-audit-2026-04-16.md`
 
 ## Limitations
 
 - The tokenizer is close to YAKE, but still not a literal `segtok` port.
 - Dedup `seqm` behavior is still approximate rather than a byte-for-byte Python clone.
-- Multilingual support covers 34 bundled stopword languages and head-parity locks against upstream Python YAKE 0.7.x for `pt`, `de`, `es`, `it`, `fr`, `nl`, `ru`, `ar` (single-paragraph and multi-document corpora). The remaining drift is bit-level float-precision in the scoring math at exact-tie positions — see `docs/algorithm-drift.md` for the documented residuals.
+- Yaket bundles 34 stopword languages. The [32-document benchmark](docs/benchmarks/multilingual.md) checks all 350 requested positions in nine languages. Default Italian stopword trimming affects scores. See [known differences](docs/algorithm-drift.md).
 - Bobbin adapter validation now covers the Bobbin YAKE, topic-extractor, topic-system, and extraction-quality tests in the reference Bobbin checkout, but that validation still needs to be kept current as Bobbin evolves.
 
 ## Comparison To Alternatives
@@ -501,7 +504,7 @@ npm run benchmark
 npm run verify
 ```
 
-`test/python-parity.test.ts` performs a live comparison against upstream Python YAKE when `PYTHONPATH` points at a YAKE checkout. The default path used during local development is `/tmp/yake`.
+`test/python-parity.test.ts` performs a live comparison against upstream Python YAKE when `YAKET_PYTHONPATH` points at a YAKE checkout. The default path used during local development is `/tmp/yake`.
 
 Mutation testing is configured via `Stryker` and can be run separately when you want a slower audit-focused pass:
 
