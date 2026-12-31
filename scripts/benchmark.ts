@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
-import { spawnSync } from "node:child_process";
+import { benchmarkPython } from "./python-yake.js";
 
 import { extractKeywordDetails, loadStopwords, splitSentences, tokenizeWords } from "../src/index.js";
 
@@ -32,6 +32,7 @@ async function main(): Promise<void> {
   const targetEpisode = episodes[0]!;
   const stopwords = loadStopwords("en");
 
+  extractKeywordDetails("Warm up Yaket extraction.", { top: DEFAULT_TOP });
   const yaket = benchmark("Yaket", () => extractKeywordDetails(targetEpisode.text, {
     language: "en",
     n: DEFAULT_NGRAM,
@@ -40,7 +41,7 @@ async function main(): Promise<void> {
 
   const bobbin = benchmark("Bobbin", () => extractBobbinBaselineKeywords(targetEpisode.text, DEFAULT_TOP, DEFAULT_NGRAM));
   const tfidf = benchmark("TF-IDF", () => extractTfidfKeywords(targetEpisode.text, episodes.map((episode) => episode.text), stopwords, DEFAULT_TOP, DEFAULT_NGRAM));
-  const python = benchmark("Python YAKE", () => extractPythonYake(targetEpisode.text, DEFAULT_TOP, DEFAULT_NGRAM));
+  const python = runPythonBenchmark(targetEpisode.text);
 
   const report = renderReport({
     targetEpisode,
@@ -75,7 +76,6 @@ type RankedKeyword = { keyword: string; score: number };
 type BenchmarkResult = {
   label: string;
   durationMs: number;
-  heapDeltaBytes: number;
   keywords: RankedKeyword[];
   error?: string;
 };
@@ -88,25 +88,9 @@ type Episode = {
 
 function benchmark(label: string, run: () => RankedKeyword[]): BenchmarkResult {
   const start = performance.now();
-  const heapStart = process.memoryUsage().heapUsed;
-
-  try {
-    const keywords = run();
-    return {
-      label,
-      durationMs: performance.now() - start,
-      heapDeltaBytes: Math.max(process.memoryUsage().heapUsed - heapStart, 0),
-      keywords,
-    };
-  } catch (error) {
-    return {
-      label,
-      durationMs: performance.now() - start,
-      heapDeltaBytes: Math.max(process.memoryUsage().heapUsed - heapStart, 0),
-      keywords: [],
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
+  const keywords = run();
+  if (keywords.length === 0) throw new Error(`${label} returned no keywords`);
+  return { label, durationMs: performance.now() - start, keywords };
 }
 
 async function fetchText(url: string): Promise<string> {
@@ -222,35 +206,15 @@ function countCandidates(text: string, stopwords: Set<string>, maxNgram: number)
   return counts;
 }
 
-function extractPythonYake(text: string, top: number, maxNgram: number): RankedKeyword[] {
-  const script = [
-    "import json, os, sys",
-    "sys.path.insert(0, os.environ.get('YAKET_PYTHONPATH', '/tmp/yake'))",
-    "import yake",
-    "text = os.environ['YAKET_BENCHMARK_TEXT']",
-    "keywords = yake.KeywordExtractor(lan='en', n=int(os.environ['YAKET_NGRAM']), top=int(os.environ['YAKET_TOP'])).extract_keywords(text)",
-    "print(json.dumps(keywords, ensure_ascii=False))",
-  ].join("\n");
-
-  const result = spawnSync("python3", ["-c", script], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      YAKET_BENCHMARK_TEXT: text,
-      YAKET_TOP: String(top),
-      YAKET_NGRAM: String(maxNgram),
-    },
-    encoding: "utf8",
-  });
-
-  if (result.status !== 0) {
-    throw new Error(result.stderr || "Python YAKE benchmark failed");
+function runPythonBenchmark(text: string): BenchmarkResult {
+  const label = "Python YAKE";
+  try {
+    const { durationMs, keywords } = benchmarkPython([{ text, top: DEFAULT_TOP, n: DEFAULT_NGRAM }])[0]!;
+    if (!keywords.length) throw new Error("Empty reference result");
+    return { label, durationMs, keywords: keywords.map(([keyword, score]) => ({ keyword: keyword.toLowerCase(), score })) };
+  } catch (error) {
+    return { label, durationMs: 0, keywords: [], error: error instanceof Error ? error.message : String(error) };
   }
-
-  return (JSON.parse(result.stdout) as Array<[string, number]>).map(([keyword, score]) => ({
-    keyword: keyword.toLowerCase(),
-    score,
-  }));
 }
 
 function renderReport(input: {
@@ -274,8 +238,11 @@ function renderReport(input: {
     "",
     "## Runtime",
     "",
-    "| System | Duration (ms) | Heap Delta (KB) | Notes |",
-    "|---|---:|---:|---|",
+    "Yaket and Python YAKE time a single extraction after warmup, excluding interpreter startup and IPC.",
+    "TF-IDF also builds the corpus index. The timings are illustrative and vary between runs.",
+    "",
+    "| System | Duration (ms) | Notes |",
+    "|---|---:|---|",
     runtimeRow(input.yaket),
     runtimeRow(input.bobbin),
     runtimeRow(input.tfidf),
@@ -303,9 +270,11 @@ function renderReport(input: {
     "",
     "| Comparison | Top-10 Overlap with Python | Shared Keywords |",
     "|---|---:|---|",
-    overlapRow("Yaket", input.yaket.keywords, input.python.keywords),
-    overlapRow("Bobbin baseline", input.bobbin.keywords, input.python.keywords),
-    overlapRow("TF-IDF", input.tfidf.keywords, input.python.keywords),
+    ...(input.python.error ? ["| Python unavailable | — | — |"] : [
+      overlapRow("Yaket", input.yaket.keywords, input.python.keywords),
+      overlapRow("Bobbin baseline", input.bobbin.keywords, input.python.keywords),
+      overlapRow("TF-IDF", input.tfidf.keywords, input.python.keywords),
+    ]),
     "",
     "## Notes",
     "",
@@ -316,7 +285,8 @@ function renderReport(input: {
 }
 
 function runtimeRow(result: BenchmarkResult): string {
-  return `| ${result.label} | ${result.durationMs.toFixed(2)} | ${(result.heapDeltaBytes / 1024).toFixed(2)} | ${result.error ?? "ok"} |`;
+  const message = escapePipe(result.error?.replaceAll("\n", " ") ?? "ok");
+  return `| ${result.label} | ${result.error ? "—" : result.durationMs.toFixed(2)} | ${message} |`;
 }
 
 function renderKeywords(keywords: RankedKeyword[]): string {

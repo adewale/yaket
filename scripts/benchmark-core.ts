@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 
-import { DataCore, extractKeywordDetails, loadStopwords } from "../src/index.js";
+import { DataCore, KeywordExtractor, createSimilarityCache, extractKeywordDetails, loadStopwords, splitSentences } from "../src/index.js";
 
 const ITERATIONS = 200;
 const SAMPLE_TEXTS = [
@@ -53,6 +53,29 @@ function main(): void {
   const multiFeatures = summarize(multiFeatureDurations);
   const docsPerSecond = ITERATIONS / (extraction.totalMs / 1000);
 
+  const longText = (SAMPLE_TEXTS.join(" ") + " ").repeat(40);
+  const cache = createSimilarityCache();
+  const extractor = new KeywordExtractor({ top: 10, similarityCache: cache });
+  const expected = extractor.extractKeywordDetails(longText);
+  if (expected.length !== 10 || expected.some((entry) => entry.sentenceIds.length > entry.occurrences)) {
+    throw new Error("Invalid long-document benchmark results");
+  }
+  const cold: number[] = [];
+  const warm: number[] = [];
+  const splitting: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    const start = performance.now();
+    splitSentences(longText);
+    splitting.push(performance.now() - start);
+    for (const samples of [cold, warm]) {
+      if (samples === cold) cache.clear();
+      const before = performance.now();
+      const results = extractor.extractKeywordDetails(longText);
+      samples.push(performance.now() - before);
+      if (JSON.stringify(results) !== JSON.stringify(expected)) throw new Error("Cache-dependent extraction");
+    }
+  }
+
   process.stdout.write([
     "# Core Benchmark",
     "",
@@ -75,6 +98,16 @@ function main(): void {
     phaseRow("DataCore build", dataCore),
     phaseRow("Single-term features", singleFeatures),
     phaseRow("Multi-term features", multiFeatures),
+    "",
+    "## Long document",
+    "",
+    `Repeated fixture, ${longText.length} characters, 20 runs. Cold and warm refer to similarity cache state.`,
+    "",
+    "| Operation | Total ms | Avg ms | p50 ms | p95 ms |",
+    "|---|---:|---:|---:|---:|",
+    phaseRow("Sentence splitting", summarize(splitting)),
+    phaseRow("Extraction, cold", summarize(cold)),
+    phaseRow("Extraction, warm", summarize(warm)),
     "",
   ].join("\n"));
 }

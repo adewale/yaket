@@ -45,6 +45,7 @@
     "benchmark:core": "tsx scripts/benchmark-core.ts",
     "benchmark:write": "tsx scripts/benchmark.ts --write",
     "benchmark:datasets": "tsx scripts/benchmark-datasets.ts",
+    "benchmark:datasets:write": "tsx scripts/benchmark-datasets.ts --write",
     "benchmark:multilingual": "tsx scripts/benchmark-multilingual.ts",
     "benchmark:multilingual:write": "tsx scripts/benchmark-multilingual.ts --write",
     "bundle-size": "tsx scripts/bundle-size.ts",
