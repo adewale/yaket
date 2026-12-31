@@ -10,7 +10,8 @@ Sentences == 0..LastSentence
 \* src/ComposedWord.ts constructor. seen is an independent reference set.
 Init == /\ tf = 0 /\ ids = <<>> /\ seen = {}
 
-\* src/DataCore.ts addOrUpdateComposedWord inserts an earlier ID at its
+\* src/DataCore.ts addOrUpdateComposedWord calls ComposedWord.recordSentence.
+\* Abstract both inline and materialized IDs. Insert earlier IDs at their
 \* ordered position. Replay.cfg models 5fd61c6's last-only duplicate check.
 Insert(s) ==
     LET lower == Cardinality({i \in 1..Len(ids) : ids[i] < s})

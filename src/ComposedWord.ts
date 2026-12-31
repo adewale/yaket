@@ -7,8 +7,9 @@ type NormalizedCandidateTerm = [tag: string, word: string, term: SingleWord | nu
 
 export class ComposedWord {
   readonly tags = new Set<string>();
-  /** Distinct sentences containing this entire normalized candidate, in document order. */
-  readonly sentenceIds: number[] = [];
+  // Most candidates occur in a single sentence and never reach the output.
+  // Keep that first ID inline until a second sentence or a public read.
+  #locations: number | number[] | undefined;
   readonly kw: string;
   readonly uniqueKw: string;
   readonly size: number;
@@ -34,6 +35,34 @@ export class ComposedWord {
     this.size = terms.length;
     this.terms = terms.map(([, , term]) => term).filter((term): term is SingleWord => term != null);
     this.startOrEndStopwords = this.terms[0]!.stopword || this.terms[this.terms.length - 1]!.stopword;
+  }
+
+  /** Distinct sentences containing this entire candidate, in document order. */
+  get sentenceIds(): number[] {
+    if (!Array.isArray(this.#locations)) {
+      this.#locations = this.#locations === undefined ? [] : [this.#locations];
+    }
+    return this.#locations;
+  }
+
+  /** @internal Called when the document records a validated sentence ID. */
+  recordSentence(id: number): void {
+    const ids = this.#locations;
+    if (ids === undefined) {
+      this.#locations = id;
+    } else if (typeof ids === "number") {
+      if (id !== ids) this.#locations = id < ids ? [id, ids] : [ids, id];
+    } else {
+      // Generation is ordered. A caller replaying an earlier mention may
+      // need to insert it in the middle of the list.
+      const last = ids.at(-1);
+      if (last == null || id > last) {
+        ids.push(id);
+      } else if (id < last) {
+        const index = ids.findIndex((existing) => existing >= id);
+        if (ids[index] !== id) ids.splice(index, 0, id);
+      }
+    }
   }
 
   /**

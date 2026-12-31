@@ -273,20 +273,7 @@ export class DataCore {
 
     const stored = existing ?? candidate;
     stored.tf += 1;
-    // Ordinary generation appends in order. Public callers may replay
-    // earlier mentions, which count towards tf but must keep IDs unique.
-    const ids = stored.sentenceIds;
-    const last = ids.at(-1);
-    if (sentenceId != null) {
-      if (last == null || sentenceId > last) {
-        ids.push(sentenceId);
-      } else if (sentenceId < last) {
-        const index = ids.findIndex((id) => id >= sentenceId);
-        if (ids[index] !== sentenceId) {
-          ids.splice(index, 0, sentenceId);
-        }
-      }
-    }
+    if (sentenceId != null) stored.recordSentence(sentenceId);
   }
 
   private build(text: string, windowSize: number, n: number): void {

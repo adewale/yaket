@@ -127,6 +127,19 @@ describe("DataCore scoring lifecycle", () => {
     expect(detached.h).toBeGreaterThan(0);
   });
 
+  it("retains a live location list after the first public read", () => {
+    const core = new DataCore("alpha", new Set());
+    const candidate = core.candidates.get("alpha")!;
+    const ids = candidate.sentenceIds;
+    expect(ids).toEqual([0]);
+    core.addOrUpdateComposedWord(core.buildCandidate("alpha"), 3);
+    core.addOrUpdateComposedWord(core.buildCandidate("alpha"), 1);
+    expect(candidate.sentenceIds).toBe(ids);
+    expect(ids).toEqual([0, 1, 3]);
+    const detached = core.buildCandidate("alpha");
+    expect(detached.sentenceIds).toEqual([]);
+  });
+
   it("keeps sorted distinct sentence IDs even for replayed mentions", () => {
     fc.assert(fc.property(fc.array(fc.integer({ min: 0, max: 10 })), (ids) => {
       const core = new DataCore("Alpha. Alpha.", new Set());
