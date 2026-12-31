@@ -62,6 +62,13 @@ describe("KeywordExtractor hook boundaries", () => {
     expect(result).toMatchObject([{ normalizedKeyword: "data science", sentenceIds: [0], occurrences: 1 }]);
   });
 
+  it("rejects a non-finite reranking score before it can serialize as null", () => {
+    const extractor = new KeywordExtractor({
+      keywordScorer: (items) => items.map((item) => ({ ...item, score: NaN })),
+    });
+    expect(() => extractor.extractKeywords("alpha beta")).toThrow(/keywordScorer.*finite/);
+  });
+
   it("uses object-form keyword scorers", () => {
     const extractor = new KeywordExtractor({
       language: "en",

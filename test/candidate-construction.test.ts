@@ -1,8 +1,40 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { ComposedWord, DataCore } from "../src/index.js";
+import { ComposedWord, DataCore, extractKeywordDetails } from "../src/index.js";
 
 describe("candidate construction", () => {
+  it.each(["doe does", "does doe"])("keeps the stopword separate from its stem in %s", (input) => {
+    const results = extractKeywordDetails(input, { n: 1 });
+    expect(results.map(({ keyword }) => keyword)).toEqual(["doe"]);
+    expect(results[0]?.occurrences).toBe(1);
+  });
+
+  it("keeps explicit stopwords out of content statistics regardless of input order", () => {
+    fc.assert(fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 30 }), (flags) => {
+      const input = flags.map((stopword) => stopword ? "cats" : "cat").join(" ");
+      const core = new DataCore(input, new Set(["cats"]), { n: 1 });
+      const stops = flags.filter(Boolean).length;
+      expect(core.getTerm("cat", false).tf).toBe(flags.length - stops);
+      expect(core.getTerm("cats", false).tf).toBe(stops);
+      expect(core.getTerm("cat", false).stopword).toBe(false);
+      expect(core.getTerm("cats", false).stopword).toBe(true);
+    }));
+    const ordinary = new DataCore("cat cats", new Set());
+    expect(ordinary.getTerm("cat").tf).toBe(2);
+  });
+
+  it("processes sentence counts above the engine function argument limit", () => {
+    const core = new DataCore("unused", new Set(), {
+      textProcessor: {
+        splitSentences: () => Array<string>(150_000).fill("."),
+        tokenizeWords: (text) => [text],
+      },
+    });
+    expect(core.numberOfSentences).toBe(150_000);
+    expect(core.numberOfWords).toBe(0);
+  });
+
   it("counts Unicode code points when classifying short terms", () => {
     const core = new DataCore("alpha 🙂🙂 🙂🙂🙂", new Set());
 

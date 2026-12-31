@@ -44,10 +44,21 @@ export class DirectedGraph {
   }
 
   outWeightSum(id: number): number {
-    return [...(this.outgoing.get(id)?.values() ?? [])].reduce((sum, value) => sum + value, 0);
+    return weightSum(this.outgoing.get(id));
   }
 
   inWeightSum(id: number): number {
-    return [...(this.incoming.get(id)?.values() ?? [])].reduce((sum, value) => sum + value, 0);
+    return weightSum(this.incoming.get(id));
   }
+}
+
+function weightSum(edges: Map<number, number> | undefined): number {
+  if (edges == null) {
+    return 0;
+  }
+  let total = 0;
+  for (const weight of edges.values()) {
+    total += weight;
+  }
+  return total;
 }

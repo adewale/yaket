@@ -4,6 +4,30 @@ import { DirectedGraph } from "../src/graph.js";
 import { SingleWord } from "../src/SingleWord.js";
 
 describe("SingleWord scoring state", () => {
+  it("clears disabled features when rescoring an existing term", () => {
+    const graph = new DirectedGraph();
+    graph.incrementEdge(0, 1);
+    graph.incrementEdge(1, 2);
+    const term = new SingleWord("alpha", 1, graph);
+    term.addOccur("a", 0, 0, 0);
+    const stats = { maxTf: 1, avgTf: 1, stdTf: 0, numberOfSentences: 1 };
+    term.updateH(stats);
+    const baseline = term.h;
+    term.updateH(stats, []);
+    expect(term).toMatchObject({ pl: 0, pr: 0, wfreq: 0, wspread: 0, wcase: 0, wrel: 1, wpos: 1, h: 1 });
+    term.updateH(stats, ["wpos"]);
+    expect(term.h).toBe(Math.log(1.0986122886681098));
+    term.updateH(stats);
+    expect(term.h).toBe(baseline);
+  });
+
+  it("uses the correctly rounded inner logarithm for first-sentence positions", () => {
+    const term = new SingleWord("alpha", 0, new DirectedGraph());
+    term.addOccur("p", 0, 0, 0);
+    term.updateH({ maxTf: 1, avgTf: 1, stdTf: 0, numberOfSentences: 1 });
+    expect(term.wpos).toBe(Math.log(1.0986122886681098));
+  });
+
   it("starts as a non-stopword and records occurrence metadata exactly", () => {
     const graph = new DirectedGraph();
     const term = new SingleWord("alpha", 1, graph);

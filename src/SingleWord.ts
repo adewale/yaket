@@ -1,6 +1,10 @@
 import { featureEnabled, type FeatureName } from "./features.js";
 import { DirectedGraph } from "./graph.js";
 
+// Correctly rounded ln(3). V8's Math.log(3) can be one ULP low, enough
+// to change the order of near-tied phrases in the first sentence.
+const LOG_THREE = 1.0986122886681098;
+
 interface GraphMetrics {
   wdr: number;
   wir: number;
@@ -80,32 +84,33 @@ export class SingleWord {
    * Computes the final YAKE single-word score.
    */
   updateH(stats: WordStats, features?: readonly FeatureName[] | null): void {
-    const graphMetrics = this.getGraphMetrics();
-
     if (featureEnabled(features, "wrel")) {
+      const graphMetrics = this.getGraphMetrics();
       this.pl = graphMetrics.wdl / stats.maxTf;
       this.pr = graphMetrics.wdr / stats.maxTf;
       this.wrel = (0.5 + (graphMetrics.pwl * (this.tf / stats.maxTf))) + (0.5 + (graphMetrics.pwr * (this.tf / stats.maxTf)));
+    } else {
+      this.pl = 0;
+      this.pr = 0;
+      this.wrel = 1;
     }
 
-    if (featureEnabled(features, "wfreq")) {
-      this.wfreq = this.tf / (stats.avgTf + stats.stdTf);
-    }
-
-    if (featureEnabled(features, "wspread")) {
-      this.wspread = this.occurs.size / stats.numberOfSentences;
-    }
-
-    if (featureEnabled(features, "wcase")) {
-      this.wcase = Math.max(this.tfA, this.tfN) / (1 + Math.log(this.tf));
-    }
+    this.wfreq = featureEnabled(features, "wfreq") ? this.tf / (stats.avgTf + stats.stdTf) : 0;
+    this.wspread = featureEnabled(features, "wspread") ? this.occurs.size / stats.numberOfSentences : 0;
+    this.wcase = featureEnabled(features, "wcase") ? Math.max(this.tfA, this.tfN) / (1 + Math.log(this.tf)) : 0;
 
     if (featureEnabled(features, "wpos")) {
       const sentenceIds = [...this.occurs.keys()].sort((a, b) => a - b);
-      this.wpos = Math.log(Math.log(3 + median(sentenceIds)));
+      const position = median(sentenceIds);
+      this.wpos = Math.log(position === 0 ? LOG_THREE : Math.log(3 + position));
+    } else {
+      this.wpos = 1;
     }
 
-    this.h = (this.wpos * this.wrel) / (this.wcase + (this.wfreq / this.wrel) + (this.wspread / this.wrel));
+    // A subset can omit all denominator features, or select only casing
+    // for an uncased word. Keep the selected numerator features effective.
+    const denominator = this.wcase + (this.wfreq / this.wrel) + (this.wspread / this.wrel);
+    this.h = (this.wpos * this.wrel) / (denominator === 0 ? 1 : denominator);
   }
 
   private getGraphMetrics(): GraphMetrics {

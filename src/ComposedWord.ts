@@ -64,6 +64,7 @@ export class ComposedWord {
   updateH(features?: readonly FeatureName[] | null, isVirtual = false): void {
     let sumH = 0;
     let prodH = 1;
+    let remainingOffset = 1;
 
     for (let index = 0; index < this.terms.length; index += 1) {
       const termBase = this.terms[index]!;
@@ -75,19 +76,20 @@ export class ComposedWord {
       }
 
       if (STOPWORD_WEIGHT === "bi") {
-        let probT1 = 0;
-        if (index > 0 && termBase.g.hasEdge(this.terms[index - 1]!.id, termBase.id)) {
-          probT1 = termBase.g.getWeight(this.terms[index - 1]!.id, termBase.id) / this.terms[index - 1]!.tf;
-        }
+        // A wider window can count the same neighbor more than once per
+        // occurrence. Bound each conditional probability individually.
+        const left = this.terms[index - 1];
+        const right = this.terms[index + 1];
+        const probT1 = left?.tf ? Math.min(1, termBase.g.getWeight(left.id, termBase.id) / left.tf) : 0;
+        const probT2 = right?.tf ? Math.min(1, termBase.g.getWeight(termBase.id, right.id) / right.tf) : 0;
+        const penalty = 1 - probT1 * probT2;
+        prodH *= 1 + penalty;
 
-        let probT2 = 0;
-        if (index < this.terms.length - 1 && termBase.g.hasEdge(termBase.id, this.terms[index + 1]!.id)) {
-          probT2 = termBase.g.getWeight(termBase.id, this.terms[index + 1]!.id) / this.terms[index + 1]!.tf;
-        }
-
-        const prob = probT1 * probT2;
-        prodH *= 1 + (1 - prob);
-        sumH -= 1 - prob;
+        // Multiple stopwords can exhaust the +1 in the denominator. Never
+        // subtract from the content words' positive contribution.
+        const deduction = Math.min(remainingOffset, penalty);
+        sumH -= deduction;
+        remainingOffset -= deduction;
       }
     }
 

@@ -38,6 +38,16 @@ describe("parseYakeOptions", () => {
     expect(parsed.error.message).toMatch(/Unknown feature/);
   });
 
+  it("snapshots validated features and rejects null entries in JS options", () => {
+    const features: Array<"wfreq" | "wpos"> = ["wfreq"];
+    const parsed = parseYakeOptions({ features });
+    features.push("wpos");
+    expect(parsed.ok && parsed.value.features).toEqual(["wfreq"]);
+    for (const entry of [null, undefined]) {
+      expect(parseYakeOptions({ features: [entry] as never }).ok).toBe(false);
+    }
+  });
+
   it("rejects unknown dedup functions at the config boundary", () => {
     const parsed = parseYakeOptions({ dedupFunc: "sequencematcher" });
     expect(parsed.ok).toBe(false);

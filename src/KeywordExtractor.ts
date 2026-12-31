@@ -152,7 +152,7 @@ export class KeywordExtractor {
 
     const candidates = [...core.candidates.values()]
       .filter((candidate) => candidate.isValid())
-      .sort((left, right) => compareCandidates(left, right));
+      .sort(compareCandidates);
 
     // Filters and scorers see the full ranked list as before. Otherwise the
     // result records and sentence ID copies are needed only for the winners.
@@ -165,6 +165,9 @@ export class KeywordExtractor {
       .filter((candidate) => this.candidateFilter?.(candidate) ?? true);
     const scoredCandidateDetails = this.keywordScorer == null ? candidateDetails : this.keywordScorer(candidateDetails);
 
+    if (this.keywordScorer && scoredCandidateDetails.some((candidate) => !Number.isFinite(candidate.score))) {
+      throw new RangeError("keywordScorer must return finite scores");
+    }
     return this.select(scoredCandidateDetails, (candidate) => candidate.normalizedKeyword);
   }
 
@@ -291,43 +294,8 @@ function toKeywordResult(candidate: ComposedWord): KeywordResult {
   };
 }
 
-interface ComparableCandidate {
-  readonly uniqueKw: string;
-  readonly size: number;
-  readonly h: number;
-  readonly order: number;
-}
-
 /** @internal */
-export function compareCandidates(left: ComparableCandidate, right: ComparableCandidate): number {
-  const scoreDelta = left.h - right.h;
-  if (Math.abs(scoreDelta) > 1e-15) {
-    return scoreDelta;
-  }
-
-  if (isSlidingNgramTie(left, right)) {
-    return right.order - left.order;
-  }
-
-  return left.order - right.order;
-}
-
-/** @internal */
-export function isSlidingNgramTie(left: ComparableCandidate, right: ComparableCandidate): boolean {
-  if (left.size !== right.size || left.size < 3) {
-    return false;
-  }
-
-  const leftWords = left.uniqueKw.split(" ");
-  const rightWords = right.uniqueKw.split(" ");
-  if (leftWords.length !== rightWords.length || leftWords.length < 3) {
-    return false;
-  }
-
-  const leftTail = leftWords.slice(1).join(" ");
-  const rightHead = rightWords.slice(0, -1).join(" ");
-  const rightTail = rightWords.slice(1).join(" ");
-  const leftHead = leftWords.slice(0, -1).join(" ");
-
-  return leftTail === rightHead || rightTail === leftHead;
+export function compareCandidates(left: Pick<ComposedWord, "h" | "order">, right: Pick<ComposedWord, "h" | "order">): number {
+  // Pairwise tolerances and overlap-based reversals can form comparison cycles.
+  return left.h - right.h || left.order - right.order;
 }

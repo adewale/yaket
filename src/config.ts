@@ -85,9 +85,9 @@ export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<
 
   const features = options.features ?? DEFAULT_YAKE_OPTIONS.features;
   if (features != null) {
-    const invalidFeature = features.find((feature) => !isFeatureName(feature));
-    if (invalidFeature != null) {
-      return { ok: false, error: { message: `Unknown feature "${invalidFeature}"; expected one of "wrel", "wfreq", "wspread", "wcase", "wpos", "KPF".` } };
+    const invalidIndex = features.findIndex((feature) => !isFeatureName(feature));
+    if (invalidIndex !== -1) {
+      return { ok: false, error: { message: `Unknown feature "${String(features[invalidIndex])}"; expected one of "wrel", "wfreq", "wspread", "wcase", "wpos", "KPF".` } };
     }
   }
 
@@ -100,7 +100,7 @@ export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<
       dedupFunc,
       windowSize,
       top,
-      features,
+      features: features?.slice() ?? null,
     },
   };
 }

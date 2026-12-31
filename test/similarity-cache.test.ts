@@ -105,6 +105,17 @@ describe("similarity cache diagnostics", () => {
     expect(cache.stats().distance).toBe(2);
   });
 
+  it("keeps pairs containing the cache separator distinct in either order", () => {
+    const cache = createSimilarityCache();
+    for (const compare of [Levenshtein.distance, Levenshtein.ratio, sequenceSimilarity, jaroSimilarity]) {
+      compare("a", "b\0bc", cache);
+      const expected = compare("a\0b", "bc", createSimilarityCache());
+      expect(compare("a\0b", "bc", cache)).toBe(expected);
+      expect(compare("bc", "a\0b", cache)).toBe(expected);
+    }
+    expect(cache.stats()).toEqual({ distance: 2, ratio: 2, sequence: 2, jaro: 2 });
+  });
+
   it("remains deterministic regardless of cache warmness", () => {
     const text = "Google is acquiring data science community Kaggle. Sources tell us that Google is acquiring Kaggle, a platform that hosts data science and machine learning competitions.";
 

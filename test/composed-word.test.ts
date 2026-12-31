@@ -14,6 +14,35 @@ function term(unique: string, id: number, graph: DirectedGraph, h: number, tf: n
 }
 
 describe("ComposedWord", () => {
+  it("bounds each conditional probability when a window contains repeated neighbors", () => {
+    const graph = new DirectedGraph();
+    const alpha = term("alpha", 1, graph, 2, 1);
+    const stop = term("and", 2, graph, 10, 2, true);
+    const beta = term("beta", 3, graph, 3, 2);
+    graph.incrementEdge(alpha.id, stop.id, 2);
+    graph.incrementEdge(stop.id, beta.id, 1);
+    const candidate = new ComposedWord([["p", "alpha", alpha], ["p", "and", stop], ["p", "beta", beta]]);
+    candidate.tf = 1;
+    candidate.updateH();
+    // Capped probabilities of 1 and 1/2 give a penalty of 1/2.
+    expect(candidate.h).toBeCloseTo((2 * 1.5 * 3) / (2 + 3 + 0.5), 12);
+  });
+
+  it("limits the cumulative deduction to the denominator's unit offset", () => {
+    const graph = new DirectedGraph();
+    const alpha = term("alpha", 1, graph, 0.2, 2);
+    const of = term("of", 2, graph, 1, 1, true);
+    const the = term("the", 3, graph, 1, 1, true);
+    const beta = term("beta", 4, graph, 0.1, 2);
+    const candidate = new ComposedWord([
+      ["p", "alpha", alpha], ["p", "of", of], ["p", "the", the], ["p", "beta", beta],
+    ]);
+    candidate.tf = 1;
+    candidate.updateH();
+    // Both stopwords still apply their full multiplicative penalty.
+    expect(candidate.h).toBeCloseTo((0.2 * 2 * 2 * 0.1) / (0.2 + 0.1), 12);
+  });
+
   it("constructs normalized keyword state from candidate terms", () => {
     const graph = new DirectedGraph();
     const alpha = term("alpha", 1, graph, 2, 4);

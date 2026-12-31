@@ -117,15 +117,29 @@ export class DataCore {
    * Computes single-word YAKE features.
    */
   buildSingleTermsFeatures(features?: readonly FeatureName[] | null): void {
-    const validTerms = [...this.terms.values()].filter((term) => !term.stopword);
-    if (validTerms.length === 0) {
+    // maxTf includes stopwords. The mean and standard deviation exclude them.
+    let maxTf = 0;
+    let totalTf = 0;
+    let count = 0;
+    for (const term of this.terms.values()) {
+      maxTf = Math.max(maxTf, term.tf);
+      if (!term.stopword) {
+        totalTf += term.tf;
+        count += 1;
+      }
+    }
+    if (count === 0) {
       return;
     }
 
-    const validTfs = validTerms.map((term) => term.tf);
-    const avgTf = validTfs.reduce((sum, value) => sum + value, 0) / validTfs.length;
-    const stdTf = Math.sqrt(validTfs.reduce((sum, value) => sum + ((value - avgTf) ** 2), 0) / validTfs.length);
-    const maxTf = Math.max(...[...this.terms.values()].map((term) => term.tf));
+    const avgTf = totalTf / count;
+    let squaredDeviations = 0;
+    for (const term of this.terms.values()) {
+      if (!term.stopword) {
+        squaredDeviations += (term.tf - avgTf) ** 2;
+      }
+    }
+    const stdTf = Math.sqrt(squaredDeviations / count);
 
     const context = features === undefined
       ? { maxTf, avgTf, stdTf, numberOfSentences: this.numberOfSentences }
@@ -135,7 +149,7 @@ export class DataCore {
       if (this.singleWordScorer == null) {
         term.updateH(context, features);
       } else {
-        term.h = this.singleWordScorer.score(term, context);
+        term.h = finiteScore(this.singleWordScorer.score(term, context), "singleWordScorer");
       }
     }
   }
@@ -149,7 +163,8 @@ export class DataCore {
         if (this.multiWordScorer == null) {
           candidate.updateH(features);
         } else {
-          candidate.h = this.multiWordScorer.score(candidate, features === undefined ? {} : { features });
+          const score = this.multiWordScorer.score(candidate, features === undefined ? {} : { features });
+          candidate.h = finiteScore(score, "multiWordScorer");
         }
       }
     }
@@ -160,9 +175,9 @@ export class DataCore {
    */
   getTerm(strWord: string, saveNonSeen = true, normalized = false): SingleWord {
     let uniqueTerm = normalized ? strWord.toLowerCase() : this.normalizeTerm(strWord);
-    const simpleStopword = this.stopwordSet.has(uniqueTerm);
-
-    if (uniqueTerm.endsWith("s") && [...uniqueTerm].length > 3) {
+    // An explicit stopword such as "does" must never claim the content
+    // word's key ("doe") just because it happens to occur first.
+    if (uniqueTerm.endsWith("s") && !this.stopwordSet.has(uniqueTerm) && [...uniqueTerm].length > 3) {
       uniqueTerm = uniqueTerm.slice(0, -1);
     }
 
@@ -176,7 +191,7 @@ export class DataCore {
       simpleUniqueTerm = simpleUniqueTerm.replaceAll(punctuation, "");
     }
 
-    const isStopword = simpleStopword || this.stopwordSet.has(uniqueTerm) || [...simpleUniqueTerm].length < 3;
+    const isStopword = this.stopwordSet.has(uniqueTerm) || [...simpleUniqueTerm].length < 3;
     const term = new SingleWord(uniqueTerm, this.terms.size, this.g);
     term.stopword = isStopword;
 
@@ -216,12 +231,14 @@ export class DataCore {
 
   private build(text: string, windowSize: number, n: number): void {
     const filtered = preFilter(text);
-    const sentences = this.textProcessor.splitSentences(filtered)
-      .map((sentence) => this.textProcessor.tokenizeWords(sentence)
-        .filter((token) => !((token.startsWith("'") || token.startsWith("’")) && token.length > 1) && token.length > 0))
-      .filter((sentence) => sentence.length > 0);
+    for (const sentence of this.textProcessor.splitSentences(filtered)) {
+      const tokens = this.textProcessor.tokenizeWords(sentence)
+        .filter((token) => !((token.startsWith("'") || token.startsWith("’")) && token.length > 1) && token.length > 0);
+      if (tokens.length > 0) {
+        this.sentencesStr.push(tokens);
+      }
+    }
 
-    this.sentencesStr.push(...sentences);
     this.numberOfSentences = this.sentencesStr.length;
 
     let posText = 0;
@@ -319,4 +336,11 @@ export class DataCore {
 
     return normalized;
   }
+}
+
+function finiteScore(score: number, hook: "singleWordScorer" | "multiWordScorer"): number {
+  if (!Number.isFinite(score)) {
+    throw new TypeError(`${hook}.score() must return a finite number.`);
+  }
+  return score;
 }

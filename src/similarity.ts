@@ -1,6 +1,14 @@
 const DEFAULT_MAX_CACHE_SIZE = 20_000;
 const CACHE_KEY_SEPARATOR = "\u0000";
 
+type Characters = string | string[];
+
+// BMP strings already support indexing by code point. Only expand strings
+// with surrogate pairs, so ordinary comparisons allocate no character arrays.
+function codePoints(value: string): Characters {
+  return /[\u{10000}-\u{10ffff}]/u.test(value) ? [...value] : value;
+}
+
 export interface SimilarityCacheStats {
   distance: number;
   ratio: number;
@@ -77,45 +85,17 @@ export class Levenshtein {
       return cached;
     }
 
-    const distance = Levenshtein.distance(seq1, seq2, cache);
-    const length = Math.max(seq1.length, seq2.length);
-    const ratio = length > 0 ? 1 - distance / length : 1;
+    const ratio = levenshteinSimilarity(seq1, seq2, cache);
 
     setBoundedCache(cache.ratio, key, ratio, cache.maxSize);
     return ratio;
   }
 
   /**
-   * Returns the exact Levenshtein edit distance.
+   * Returns the exact Levenshtein edit distance in Unicode code points.
    */
   static distance(seq1: string, seq2: string, cache: SimilarityCache = defaultCache): number {
-    const key = cacheKey(seq1, seq2);
-    const cached = cache.distance.get(key);
-    if (cached != null) {
-      return cached;
-    }
-
-    let len1 = seq1.length;
-    const len2 = seq2.length;
-
-    if (len1 === 0) {
-      setBoundedCache(cache.distance, key, len2, cache.maxSize);
-      return len2;
-    }
-
-    if (len2 === 0) {
-      setBoundedCache(cache.distance, key, len1, cache.maxSize);
-      return len1;
-    }
-
-    if (len1 > len2) {
-      [seq1, seq2] = [seq2, seq1];
-      len1 = seq1.length;
-    }
-
-    const result = len1 <= 3 ? simpleDistance(seq1, seq2) : matrixDistance(seq1, seq2);
-    setBoundedCache(cache.distance, key, result, cache.maxSize);
-    return result;
+    return cachedDistance(codePoints(seq1), codePoints(seq2), cache, cacheKey(seq1, seq2));
   }
 }
 
@@ -123,14 +103,14 @@ export class Levenshtein {
  * Normalized Levenshtein similarity helper for deduplication.
  */
 export function levenshteinSimilarity(cand1: string, cand2: string, cache: SimilarityCache = defaultCache): number {
-  const cand1Chars = [...cand1];
-  const cand2Chars = [...cand2];
+  const cand1Chars = codePoints(cand1);
+  const cand2Chars = codePoints(cand2);
   const maxLength = Math.max(cand1Chars.length, cand2Chars.length);
   if (maxLength === 0) {
     return 1;
   }
 
-  return 1 - (Levenshtein.distance(cand1, cand2, cache) / maxLength);
+  return 1 - cachedDistance(cand1Chars, cand2Chars, cache, cacheKey(cand1, cand2)) / maxLength;
 }
 
 /**
@@ -148,13 +128,13 @@ export function sequenceSimilarity(cand1: string, cand2: string, cache: Similari
     return 1;
   }
 
-  if (!aggressivePreFilter(cand1, cand2)) {
+  const cand1Chars = codePoints(cand1);
+  const cand2Chars = codePoints(cand2);
+  if (!passesSequenceFilter(cand1Chars, cand2Chars)) {
     setBoundedCache(cache.sequence, key, 0, cache.maxSize);
     return 0;
   }
 
-  const cand1Chars = [...cand1];
-  const cand2Chars = [...cand2];
   const maxLength = Math.max(cand1Chars.length, cand2Chars.length);
   const lengthRatio = Math.min(cand1Chars.length, cand2Chars.length) / maxLength;
   if (lengthRatio < 0.3) {
@@ -164,8 +144,7 @@ export function sequenceSimilarity(cand1: string, cand2: string, cache: Similari
 
   const s1 = cand1.toLowerCase();
   const s2 = cand2.toLowerCase();
-  const charUnion = new Set([...s1, ...s2]);
-  const overlap = [...new Set(s1)].filter((char) => s2.includes(char)).length / charUnion.size;
+  const overlap = jaccard(new Set(s1), new Set(s2));
   if (overlap < 0.2) {
     setBoundedCache(cache.sequence, key, 0, cache.maxSize);
     return 0;
@@ -180,20 +159,14 @@ export function sequenceSimilarity(cand1: string, cand2: string, cache: Similari
   const words1 = s1.split(/\s+/).filter(Boolean);
   const words2 = s2.split(/\s+/).filter(Boolean);
   if (words1.length > 1 || words2.length > 1) {
-    const wordUnion = new Set([...words1, ...words2]);
-    if (wordUnion.size > 0) {
-      const wordOverlap = [...new Set(words1)].filter((word) => words2.includes(word)).length / wordUnion.size;
-      if (wordOverlap > 0.4) {
-        setBoundedCache(cache.sequence, key, wordOverlap, cache.maxSize);
-        return wordOverlap;
-      }
+    const wordOverlap = jaccard(new Set(words1), new Set(words2));
+    if (wordOverlap > 0.4) {
+      setBoundedCache(cache.sequence, key, wordOverlap, cache.maxSize);
+      return wordOverlap;
     }
   }
 
-  const trigrams1 = trigrams([...s1]);
-  const trigrams2 = trigrams([...s2]);
-  const trigramUnion = new Set([...trigrams1, ...trigrams2]);
-  const trigramOverlap = trigramUnion.size === 0 ? 0 : [...trigrams1].filter((trigram) => trigrams2.has(trigram)).length / trigramUnion.size;
+  const trigramOverlap = jaccard(trigrams([...s1]), trigrams([...s2]));
   const result = Math.min((0.3 * lengthRatio) + (0.2 * overlap) + (0.5 * trigramOverlap), 1);
 
   setBoundedCache(cache.sequence, key, result, cache.maxSize);
@@ -201,7 +174,7 @@ export function sequenceSimilarity(cand1: string, cand2: string, cache: Similari
 }
 
 /**
- * Jaro similarity helper.
+ * Jaro similarity over Unicode code points, including separate combining marks.
  *
  * Memoized in the supplied `SimilarityCache`. Without an explicit cache
  * argument, the module-level default cache is used, mirroring the other
@@ -214,16 +187,12 @@ export function jaroSimilarity(first: string, second: string, cache: SimilarityC
     return cached;
   }
 
-  const result = computeJaro(first, second);
+  const result = first === second ? 1 : computeJaro(codePoints(first), codePoints(second));
   setBoundedCache(cache.jaro, key, result, cache.maxSize);
   return result;
 }
 
-function computeJaro(first: string, second: string): number {
-  if (first === second) {
-    return 1;
-  }
-
+function computeJaro(first: Characters, second: Characters): number {
   const firstLength = first.length;
   const secondLength = second.length;
   if (firstLength === 0 || secondLength === 0) {
@@ -273,48 +242,61 @@ function computeJaro(first: string, second: string): number {
     secondIndex += 1;
   }
 
-  const transpositionCount = transpositions / 2;
+  // Python YAKE's jellyfish backend counts whole transpositions.
+  const transpositionCount = Math.floor(transpositions / 2);
   return ((matches / firstLength) + (matches / secondLength) + ((matches - transpositionCount) / matches)) / 3;
 }
 
 function cacheKey(first: string, second: string): string {
-  return first <= second ? `${first}${CACHE_KEY_SEPARATOR}${second}` : `${second}${CACHE_KEY_SEPARATOR}${first}`;
+  if (first > second) {
+    [first, second] = [second, first];
+  }
+  // Ordinary keys contain exactly one NUL. With embedded NULs the length
+  // identifies which separator belongs to the key, even across reversed hits.
+  const prefix = first.includes(CACHE_KEY_SEPARATOR) || second.includes(CACHE_KEY_SEPARATOR) ? `${first.length}:` : "";
+  return `${prefix}${first}${CACHE_KEY_SEPARATOR}${second}`;
 }
 
-function simpleDistance(seq1: string, seq2: string): number {
-  if (seq1.length === 0) {
-    return seq2.length;
+function cachedDistance(first: Characters, second: Characters, cache: SimilarityCache, key: string): number {
+  const cached = cache.distance.get(key);
+  if (cached != null) {
+    return cached;
   }
 
-  if (seq2.length === 0) {
-    return seq1.length;
-  }
-
-  if (seq1[0] === seq2[0]) {
-    return simpleDistance(seq1.slice(1), seq2.slice(1));
-  }
-
-  return 1 + Math.min(simpleDistance(seq1.slice(1), seq2), simpleDistance(seq1, seq2.slice(1)), simpleDistance(seq1.slice(1), seq2.slice(1)));
+  const result = first.length <= second.length ? editDistance(first, second) : editDistance(second, first);
+  setBoundedCache(cache.distance, key, result, cache.maxSize);
+  return result;
 }
 
-function matrixDistance(seq1: string, seq2: string): number {
-  const previousRow = Array.from({ length: seq2.length + 1 }, (_, index) => index);
-  const currentRow = new Array<number>(seq2.length + 1).fill(0);
-
-  for (let i = 1; i <= seq1.length; i += 1) {
-    currentRow[0] = i;
-
-    for (let j = 1; j <= seq2.length; j += 1) {
-      const cost = seq1[i - 1] === seq2[j - 1] ? 0 : 1;
-      currentRow[j] = Math.min(currentRow[j - 1]! + 1, previousRow[j]! + 1, previousRow[j - 1]! + cost);
-    }
-
-    for (let j = 0; j < previousRow.length; j += 1) {
-      previousRow[j] = currentRow[j]!;
-    }
+function editDistance(shorter: Characters, longer: Characters): number {
+  if (shorter.length === 0) {
+    return longer.length;
   }
 
-  return previousRow[seq2.length]!;
+  // Update one row in place, saving its previous diagonal entry for substitution.
+  const row = Array.from({ length: shorter.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= longer.length; i += 1) {
+    let diagonal = row[0]!;
+    row[0] = i;
+    for (let j = 1; j <= shorter.length; j += 1) {
+      const above = row[j]!;
+      const substitution = diagonal + (longer[i - 1] === shorter[j - 1] ? 0 : 1);
+      row[j] = Math.min(row[j - 1]! + 1, above + 1, substitution);
+      diagonal = above;
+    }
+  }
+  return row[shorter.length]!;
+}
+
+function jaccard(left: Set<string>, right: Set<string>): number {
+  let common = 0;
+  for (const item of left) {
+    if (right.has(item)) {
+      common += 1;
+    }
+  }
+  const union = left.size + right.size - common;
+  return union === 0 ? 0 : common / union;
 }
 
 /** @internal */
@@ -330,12 +312,10 @@ export function trigrams(chars: string[]): Set<string> {
 
 /** @internal */
 export function aggressivePreFilter(cand1: string, cand2: string): boolean {
-  if (cand1 === cand2) {
-    return true;
-  }
+  return cand1 === cand2 || passesSequenceFilter(codePoints(cand1), codePoints(cand2));
+}
 
-  const chars1 = [...cand1];
-  const chars2 = [...cand2];
+function passesSequenceFilter(chars1: Characters, chars2: Characters): boolean {
   const len1 = chars1.length;
   const len2 = chars2.length;
   const maxLength = Math.max(len1, len2);
@@ -349,12 +329,12 @@ export function aggressivePreFilter(cand1: string, cand2: string): boolean {
       return false;
     }
 
-    if (Math.min(len1, len2) >= 3 && chars1.slice(0, 2).join("").toLowerCase() !== chars2.slice(0, 2).join("").toLowerCase()) {
+    if (Math.min(len1, len2) >= 3 && (chars1[0]! + chars1[1]!).toLowerCase() !== (chars2[0]! + chars2[1]!).toLowerCase()) {
       return false;
     }
   }
 
-  if (Math.abs(countSpaces(cand1) - countSpaces(cand2)) > 1) {
+  if (Math.abs(countSpaces(chars1) - countSpaces(chars2)) > 1) {
     return false;
   }
 
@@ -362,7 +342,7 @@ export function aggressivePreFilter(cand1: string, cand2: string): boolean {
 }
 
 /** @internal */
-export function countSpaces(value: string): number {
+export function countSpaces(value: Characters): number {
   let count = 0;
   for (const char of value) {
     if (char === " ") {

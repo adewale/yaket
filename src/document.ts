@@ -80,7 +80,7 @@ export function extractFromDocuments<TMetadata = Record<string, unknown>>(
 ): Array<DocumentKeywordResult<TMetadata>> {
   const extractorForLanguage = createExtractorCache(options);
 
-  return [...documents].map((document) => {
+  return Array.from(documents, (document) => {
     const language = resolveLanguage(document, options);
     const extractor = extractorForLanguage(language);
     const text = prepareDocumentText(document, options, language);
@@ -196,6 +196,9 @@ function resolveLanguage<TMetadata>(
 
 function createExtractorCache(options: DocumentExtractionOptions): (language: string) => KeywordExtractor {
   const cache = new Map<string, KeywordExtractor>();
+  // An Iterable can be a one-shot generator. Every language in the batch
+  // must see the same override, even after the first extractor consumed it.
+  const sharedOptions = options.stopwords == null ? options : { ...options, stopwords: [...options.stopwords] };
 
   return (language: string) => {
     const existing = cache.get(language);
@@ -207,7 +210,7 @@ function createExtractorCache(options: DocumentExtractionOptions): (language: st
     // already-resolved value verbatim — never override it with
     // `options.language` here.
     const extractor = new KeywordExtractor({
-      ...options,
+      ...sharedOptions,
       language,
     });
     cache.set(language, extractor);
@@ -227,7 +230,7 @@ function sortJsonValue(value: unknown): unknown {
   if (value != null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
-        .sort(([left], [right]) => left.localeCompare(right))
+        .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
         .map(([key, entryValue]) => [key, sortJsonValue(entryValue)]),
     );
   }
