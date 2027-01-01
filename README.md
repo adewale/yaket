@@ -516,8 +516,9 @@ npm run mutation:summary
 The summary shows direct kills and timeouts for each file and the whole run.
 Both percentages use the same total of killed, timed out, surviving and uncovered mutants.
 Stryker counts timeouts as detections for the 85% CI threshold. The killed-only
-score counts just the mutants that failed a test. The manual CI workflow adds
-both scores to the GitHub Actions job summary.
+score excludes both Stryker timeouts and failures that Vitest reports as
+`Test timed out in …`. The manual CI workflow adds both scores to the GitHub
+Actions job summary.
 
 ## When Not To Use Yaket
 

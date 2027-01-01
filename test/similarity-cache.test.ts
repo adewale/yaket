@@ -163,18 +163,21 @@ describe("similarity cache diagnostics", () => {
     expect(warm).toEqual(cold);
   });
 
-  it("does not change levs-based extraction after heavy cache churn", () => {
+  it("preserves levs-based extraction after evicting every original distance", () => {
     const text = "machine learning machine learning deep learning";
+    const cache = createSimilarityCache({ maxSize: 16 });
+    const options = { language: "en", n: 2, top: 5, dedupFunc: "levs", dedupLim: 0.9, similarityCache: cache };
+    const cold = extractKeywords(text, options);
+    const originalKeys = [...cache.distance.keys()];
+    expect(originalKeys.length).toBeGreaterThan(0);
 
-    clearSimilarityCaches();
-    const cold = extractKeywords(text, { language: "en", n: 2, top: 5, dedupFunc: "levs", dedupLim: 0.9 });
-
-    for (let index = 0; index < 15_000; index += 1) {
-      Levenshtein.distance(`candidate-${index}`, `alternative-${index}`);
-      sequenceSimilarity(`candidate-${index}`, `alternative-${index}`);
+    for (let index = 0; index < cache.maxSize; index += 1) {
+      Levenshtein.distance(`a${index}`, "b", cache);
     }
+    expect(cache.distance.size).toBe(cache.maxSize);
+    expect(originalKeys.every((key) => !cache.distance.has(key))).toBe(true);
 
-    const warm = extractKeywords(text, { language: "en", n: 2, top: 5, dedupFunc: "levs", dedupLim: 0.9 });
-    expect(warm).toEqual(cold);
+    expect(extractKeywords(text, options)).toEqual(cold);
+    expect([...cache.distance.keys()]).toEqual(expect.arrayContaining(originalKeys));
   });
 });
