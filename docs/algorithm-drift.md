@@ -31,8 +31,8 @@ under identical rules. The score tolerance for matched inputs is 1e-12.
 ## Scoring and ranking
 
 Yaket sorts by increasing finite score and then by insertion order on exact
-ties. The first sentence uses the nearest binary64 value of ln(3) in the
-position calculation. Other runtime rounding differences can still move
+ties. The first sentence's position and the casing score of a term occurring
+three times use the nearest binary64 value of ln(3). Other runtime rounding differences can still move
 nearly tied phrases.
 
 Two numerical safeguards deliberately differ from upstream behavior in

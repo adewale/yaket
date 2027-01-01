@@ -11,7 +11,7 @@ describe("SingleWord scoring state", () => {
       for (let i = 0; i < count; i++) term.addOccur("a", 0, i, i);
       const stats = { avgTf: count, maxTf: count, stdTf: 0, numberOfSentences: sentences };
       term.updateH(stats, ["wcase"]);
-      expect(term.wcase).toBe(count / (1 + Math.log(count)));
+      expect(term.wcase).toBeCloseTo(count / (1 + Math.log(count)), 14);
       expect(term.h).toBeCloseTo((1 + Math.log(count)) / count, 12);
       term.updateH(stats, ["wspread"]);
       expect(term.wspread).toBe(1 / sentences);
@@ -34,6 +34,13 @@ describe("SingleWord scoring state", () => {
     expect(term.h).toBe(Math.log(1.0986122886681098));
     term.updateH(stats);
     expect(term.h).toBe(baseline);
+  });
+
+  it("rounds ln(3) consistently for casing as well as position", () => {
+    const term = new SingleWord("google", 0, new DirectedGraph());
+    for (let i = 0; i < 3; i++) term.addOccur("n", i, 0, i);
+    term.updateH({ maxTf: 3, avgTf: 3, stdTf: 0, numberOfSentences: 3 });
+    expect(term.wcase).toBe(3 / (1 + 1.0986122886681098));
   });
 
   it("uses the correctly rounded inner logarithm for first-sentence positions", () => {
