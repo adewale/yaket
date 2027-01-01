@@ -35,14 +35,14 @@ describe("similarity workspace", () => {
     }
   });
 
-  it("preallocates Jaro match flags for each nonempty input", () => {
+  it("preallocates a Jaro match array for each nonempty input", () => {
     const cache = createSimilarityCache();
     expect(measure(() => jaroSimilarity(short, long, cache))).toEqual({
       score: 0, sizes: [short.length, long.length],
     });
   });
 
-  it("does not rebuild the edit row or match flags on reversed cache hits", () => {
+  it("does not rebuild the edit row or match arrays on reversed cache hits", () => {
     const cache = createSimilarityCache();
     for (const compare of [Levenshtein.distance, jaroSimilarity]) {
       const score = compare(short, long, cache);

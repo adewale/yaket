@@ -124,6 +124,15 @@ failure as a failed test. A static import can fail before any tests register.
 When narrowing a mutation run with `--testFiles`, include this file to check
 initialization.
 
+The [Jaro tests](../test/jaro.test.ts) run next in Stryker. Two short
+comparisons exercise unequal characters and a gap between matches before
+larger inputs can time out. The public Jaro helper converts both inputs to
+code points before pairing. Pairing stops once every second-input position
+has been claimed. The transposition scan visits each second-input slot at
+most once, stops at the last expected match and throws if the array ends
+first. Tests inject a missing match and check that both scans skip long
+unmatched tails.
+
 ## Mutation results
 
 ### Similarity follow-up

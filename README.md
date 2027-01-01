@@ -506,11 +506,19 @@ npm run verify
 
 `test/python-parity.test.ts` performs a live comparison against upstream Python YAKE when `YAKET_PYTHONPATH` points at a YAKE checkout. The default path used during local development is `/tmp/yake`.
 
-Mutation testing is configured via `Stryker` and can be run separately when you want a slower audit-focused pass:
+Run Stryker separately for a slower mutation audit. The second command reads the JSON report from the first.
 
 ```bash
 npm run test:mutation
+npm run mutation:summary
 ```
+
+The summary shows direct kills and timeouts for each file and the whole run.
+Both percentages use the same total of killed, timed out, surviving and uncovered mutants.
+Stryker counts timeouts as detections for the 85% CI threshold. The killed-only
+score excludes both Stryker timeouts and failures that Vitest reports as
+`Test timed out in …`. The manual CI workflow adds both scores to the GitHub
+Actions job summary.
 
 ## When Not To Use Yaket
 

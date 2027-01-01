@@ -181,7 +181,8 @@ export function jaroSimilarity(first: string, second: string, cache: SimilarityC
   return result;
 }
 
-function computeJaro(first: Characters, second: Characters): number {
+/** @internal */
+export function computeJaro(first: Characters, second: Characters): number {
   const firstLength = first.length;
   const secondLength = second.length;
   if (firstLength === 0 || secondLength === 0) {
@@ -189,51 +190,67 @@ function computeJaro(first: Characters, second: Characters): number {
   }
 
   const matchDistance = Math.max(Math.floor(Math.max(firstLength, secondLength) / 2) - 1, 0);
-  const firstMatches = new Array<boolean>(firstLength).fill(false);
-  const secondMatches = new Array<boolean>(secondLength).fill(false);
+  // Append matches in first-input order. Keep their original positions in
+  // the second input so each position can be claimed only once.
+  const firstMatches = new Array<string>(firstLength);
+  const secondMatches = new Array<string | undefined>(secondLength).fill(undefined);
 
   let matches = 0;
-  for (let index = 0; index < firstLength; index += 1) {
+  let index = 0;
+  for (const char of first) {
     const start = Math.max(0, index - matchDistance);
     const end = Math.min(index + matchDistance + 1, secondLength);
 
     for (let candidate = start; candidate < end; candidate += 1) {
-      if (secondMatches[candidate] || first[index] !== second[candidate]) {
+      if (secondMatches[candidate] !== undefined || char !== second[candidate]) {
         continue;
       }
 
-      firstMatches[index] = true;
-      secondMatches[candidate] = true;
+      firstMatches[matches] = char;
+      secondMatches[candidate] = char;
       matches += 1;
       break;
     }
+
+    if (matches === secondLength) {
+      break;
+    }
+    index += 1;
   }
 
   if (matches === 0) {
     return 0;
   }
 
-  let transpositions = 0;
-  let secondIndex = 0;
-  for (let index = 0; index < firstLength; index += 1) {
-    if (!firstMatches[index]) {
+  const transpositionCount = countJaroTranspositions(firstMatches, secondMatches, matches);
+  return ((matches / firstLength) + (matches / secondLength) + ((matches - transpositionCount) / matches)) / 3;
+}
+
+/** @internal */
+export function countJaroTranspositions(
+  firstMatches: readonly string[],
+  secondMatches: readonly (string | undefined)[],
+  expectedMatches: number,
+): number {
+  let mismatches = 0;
+  let compared = 0;
+  // Stop at the last match or the end of the array, whichever comes first.
+  for (const char of secondMatches) {
+    if (char === undefined) {
       continue;
     }
 
-    while (!secondMatches[secondIndex]) {
-      secondIndex += 1;
+    if (firstMatches[compared] !== char) {
+      mismatches += 1;
     }
-
-    if (first[index] !== second[secondIndex]) {
-      transpositions += 1;
+    compared += 1;
+    if (compared === expectedMatches) {
+      // Python YAKE's jellyfish backend counts whole transpositions.
+      return Math.floor(mismatches / 2);
     }
-
-    secondIndex += 1;
   }
 
-  // Python YAKE's jellyfish backend counts whole transpositions.
-  const transpositionCount = Math.floor(transpositions / 2);
-  return ((matches / firstLength) + (matches / secondLength) + ((matches - transpositionCount) / matches)) / 3;
+  throw new Error("Jaro match counts disagree");
 }
 
 function cacheKey(first: string, second: string): string {

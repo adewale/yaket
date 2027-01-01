@@ -60,6 +60,7 @@
     "test:python-parity": "vitest run test/python-parity.test.ts test/differential-fuzz.test.ts test/seqm-parity.test.ts test/multilingual-parity.test.ts",
     "test:all": "npm test && npm run test:cloudflare",
     "test:mutation": "stryker run",
+    "mutation:summary": "tsx scripts/mutation-summary.ts",
     "test:models": "npm exec --yes --package=everystate@0.4.14 -- bash verification/check.sh",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tooling.json",
