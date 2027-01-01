@@ -105,3 +105,30 @@ throwing cleanup and reentrant sources. Hooks can still mutate objects they
 own. Metadata and strategy instances are shared by reference. No score
 rollback can undo arbitrary external side effects. The models do not prove
 numerical parity or correctness on arbitrary text.
+
+## Mutation results
+
+The full Stryker run on the audit build exercised 702 mutations in
+`KeywordExtractor`, `SingleWord`, `ComposedWord` and `similarity`.
+Tests killed 607 directly (86.47%). Another 32 timed out. Stryker counted
+both for a 91.03% score, above the repository's 85% threshold. There were
+58 survivors and five uncovered mutations. This run preceded the inline
+location optimization, casing adjustment and final property tests.
+
+We added direct checks for independent casing and spread, KPF and virtual
+frequency, mixed invalid reranker output, exact deduplication thresholds,
+short sequence similarity and replay before the first recorded sentence.
+A focused rerun on the final implementation killed 84 of 87 mutations
+(96.55%) with no timeouts or uncovered mutations. This is a narrower sample
+than the full run. All three survivors changed comparisons against an
+already stored ID. One such comparison is guarded by inequality. The other
+two can perform an extra lookup that finds the existing ID, preserving
+the result.
+
+To reproduce the focused run at `c091287`, use
+
+```sh
+npm run test:mutation -- --reporters clear-text \
+  --mutate 'src/ComposedWord.ts:41-65,src/ComposedWord.ts:98-98,src/ComposedWord.ts:131-133,src/KeywordExtractor.ts:168-170,src/KeywordExtractor.ts:175-177,src/SingleWord.ts:6-8,src/SingleWord.ts:103-104,src/similarity.ts:154-154,src/similarity.ts:163-163' \
+  --testFiles 'test/single-word.test.ts,test/composed-word.test.ts,test/features-filter.test.ts,test/core-lifecycle.test.ts,test/keyword-extractor-hooks.test.ts,test/dedup-boundaries.test.ts,test/similarity-internals.test.ts,test/similarity-cache.test.ts'
+```

@@ -46,5 +46,5 @@ The prefix counts uninterrupted matches starting at rank one. The last column co
 
 Median across documents, with one timed extraction per input after a warmup. Timings include extractor construction and exclude process startup. Use the core benchmark for repeated measurements.
 
-- Yaket took 0.65 ms per document.
-- Python YAKE took 1.60 ms per document.
+- Yaket took 2.21 ms per document.
+- Python YAKE took 2.35 ms per document.
