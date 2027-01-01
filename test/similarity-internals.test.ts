@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { aggressivePreFilter, countSpaces, sequenceSimilarity, trigrams } from "../src/similarity.js";
+import { extractKeywordDetails } from "../src/KeywordExtractor.js";
+import { countSpaces, createSimilarityCache, sequenceSimilarity, trigrams } from "../src/similarity.js";
 
 describe("similarity internal helpers", () => {
   it("builds overlapping character trigrams exactly", () => {
@@ -10,6 +11,22 @@ describe("similarity internal helpers", () => {
 
   it("scales short character overlap by the shorter length ratio", () => {
     expect(sequenceSimilarity("ab", "abc")).toBeCloseTo(4 / 9, 14);
+  });
+
+  it("scores two empty candidates as identical", () => {
+    expect(sequenceSimilarity("", "")).toBe(1);
+  });
+
+  it("ignores empty words but retains trailing spaces in the trigram score", () => {
+    // One real word on each side, identical character sets and three shared trigrams out of four.
+    expect(sequenceSimilarity("data ", "data  ")).toBeCloseTo(0.3 * (5 / 6) + 0.2 + 0.5 * (3 / 4), 14);
+  });
+
+  it("deduplicates a repeated word in either order without relying on a reversed cache hit", () => {
+    expect(sequenceSimilarity("data", "data data", createSimilarityCache())).toBe(1);
+    expect(sequenceSimilarity("data data", "data", createSimilarityCache())).toBe(1);
+    const results = extractKeywordDetails("data data", { similarityCache: createSimilarityCache() });
+    expect(results.map((result) => result.keyword)).toEqual(["data data"]);
   });
 
   it("uses the word shortcut for strong overlap and rejects an exact 2/5 tie", () => {
@@ -27,31 +44,28 @@ describe("similarity internal helpers", () => {
     expect(countSpaces("alphabetagamma")).toBe(0);
   });
 
-  it("accepts identical candidates before other prefilter checks", () => {
-    expect(aggressivePreFilter("same", "same")).toBe(true);
-  });
-
-  it("rejects candidates with excessive length skew", () => {
-    expect(aggressivePreFilter("ab", "ab123456z")).toBe(false);
-    expect(aggressivePreFilter("ab123z", "ab123456z")).toBe(true);
+  it("allows exactly 40% of the longer length and rejects anything shorter", () => {
+    // The same character set and matching endpoints isolate the length cutoff.
+    expect(sequenceSimilarity("ab", "abbbb")).toBeCloseTo(0.3 * (2 / 5) + 0.2, 14);
+    expect(sequenceSimilarity("ab", "abbbbb")).toBe(0);
   });
 
   it("rejects long candidates with mismatched boundaries", () => {
-    expect(aggressivePreFilter("abcd", "xbcd")).toBe(false);
-    expect(aggressivePreFilter("abcd", "abce")).toBe(false);
-    expect(aggressivePreFilter("ab", "xb")).toBe(true);
+    // A two-character candidate skips the separate two-character prefix check.
+    expect(sequenceSimilarity("ab", "xxxb")).toBe(0);
+    expect(sequenceSimilarity("abcd", "abce")).toBe(0);
+    expect(sequenceSimilarity("ab", "xb")).toBeGreaterThan(0);
   });
 
   it("rejects long candidates with mismatched two-character prefixes", () => {
-    expect(aggressivePreFilter("abcd", "axcd")).toBe(false);
-    expect(aggressivePreFilter("abxd", "abyd")).toBe(true);
-    expect(aggressivePreFilter("abc", "abc")).toBe(true);
-    expect(aggressivePreFilter("abc", "accc")).toBe(false);
-    expect(aggressivePreFilter("ac", "abbc")).toBe(true);
+    expect(sequenceSimilarity("abcd", "axcd")).toBe(0);
+    expect(sequenceSimilarity("abxd", "abyd")).toBeGreaterThan(0);
+    expect(sequenceSimilarity("abc", "accc")).toBe(0);
+    expect(sequenceSimilarity("ac", "abbc")).toBeGreaterThan(0);
   });
 
   it("rejects candidates with substantially different word counts", () => {
-    expect(aggressivePreFilter("alpha beta gamma", "alpha beta")).toBe(true);
-    expect(aggressivePreFilter("alpha beta gamma", "alpha")).toBe(false);
+    expect(sequenceSimilarity("alpha beta gamma", "alpha beta")).toBeGreaterThan(0);
+    expect(sequenceSimilarity("alpha beta gamma", "alpha")).toBe(0);
   });
 });

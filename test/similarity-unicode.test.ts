@@ -6,6 +6,9 @@ import { createSimilarityCache, jaroSimilarity, Levenshtein, levenshteinSimilari
 const text = fc.array(fc.constantFrom("a", "b", " ", "é", "中", "𐐀", "🙂", "🚀", "\0", "\ud83d"), { maxLength: 12 })
   .map((chars) => chars.join(""));
 
+const letter = fc.constantFrom(..."abcdéø中日אבش🙂🚀𐐨");
+const distinct = fc.uniqueArray(letter, { minLength: 5, maxLength: 12 });
+
 describe("Unicode similarity", () => {
   it("counts supplementary characters once for both edit distance and normalization", () => {
     expect(Levenshtein.distance("🙂", "a")).toBe(1);
@@ -23,6 +26,42 @@ describe("Unicode similarity", () => {
 
   it("counts whole transpositions like the upstream Jaro implementation", () => {
     expect(jaroSimilarity("abcxxx", "bcaxxx")).toBeCloseTo(17 / 18, 14);
+  });
+
+  it("counts one transposition inside the Jaro window and two misses just outside", () => {
+    fc.assert(fc.property(distinct, (chars) => {
+      const n = chars.length;
+      const swap = (i: number) => {
+        const other = [...chars];
+        [other[0], other[i]] = [chars[i]!, chars[0]!];
+        return jaroSimilarity(chars.join(""), other.join(""), createSimilarityCache());
+      };
+      // Unique characters leave no alternative matches for the displaced pair.
+      const outside = Math.floor(n / 2);
+      expect(swap(outside - 1)).toBeCloseTo(1 - 1 / (3 * n), 14);
+      expect(swap(outside)).toBeCloseTo(1 - 4 / (3 * n), 14);
+    }));
+  });
+
+  it("scores a single interior change by the exact lost character and three lost trigrams", () => {
+    fc.assert(fc.property(distinct, (chars) => {
+      const n = chars.length;
+      const other = [...chars];
+      other[2] = "z"; // absent from the generator, with two neighbours on either side
+      // Each union has n+1 elements. The intersections have n-1 and n-5.
+      const expected = 0.3 + 0.2 * (n - 1) / (n + 1) + 0.5 * (n - 5) / (n + 1);
+      expect(sequenceSimilarity(chars.join(""), other.join(""), createSimilarityCache())).toBeCloseTo(expected, 14);
+    }));
+  });
+
+  it("recognizes a repeated word across whitespace in both cold comparison orders", () => {
+    const word = fc.array(letter, { minLength: 2, maxLength: 12 }).map((chars) => chars.join(""));
+    fc.assert(fc.property(word, fc.constantFrom(" ", "\t", "\n", "\u00a0"), (single, gap) => {
+      const repeated = single + gap + single;
+      expect(sequenceSimilarity(single, repeated, createSimilarityCache())).toBe(1);
+      expect(sequenceSimilarity(repeated, single, createSimilarityCache())).toBe(1);
+      expect(sequenceSimilarity(single, single + "  " + single, createSimilarityCache())).toBe(0);
+    }));
   });
 
   it("handles very unequal lengths without recursion", () => {
