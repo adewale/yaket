@@ -123,37 +123,30 @@ export function sequenceSimilarity(cand1: string, cand2: string, cache: Similari
     return cached;
   }
 
-  if (cand1 === cand2) {
-    setBoundedCache(cache.sequence, key, 1, cache.maxSize);
-    return 1;
-  }
+  const result = cand1 === cand2 ? 1 : computeSequence(cand1, cand2);
+  setBoundedCache(cache.sequence, key, result, cache.maxSize);
+  return result;
+}
 
+function computeSequence(cand1: string, cand2: string): number {
   const cand1Chars = codePoints(cand1);
   const cand2Chars = codePoints(cand2);
   if (!passesSequenceFilter(cand1Chars, cand2Chars)) {
-    setBoundedCache(cache.sequence, key, 0, cache.maxSize);
     return 0;
   }
 
+  // The filter already requires the shorter length to be at least 40% of the longer.
   const maxLength = Math.max(cand1Chars.length, cand2Chars.length);
   const lengthRatio = Math.min(cand1Chars.length, cand2Chars.length) / maxLength;
-  if (lengthRatio < 0.3) {
-    setBoundedCache(cache.sequence, key, 0, cache.maxSize);
-    return 0;
-  }
-
   const s1 = cand1.toLowerCase();
   const s2 = cand2.toLowerCase();
   const overlap = jaccard(new Set(s1), new Set(s2));
   if (overlap < 0.2) {
-    setBoundedCache(cache.sequence, key, 0, cache.maxSize);
     return 0;
   }
 
   if (maxLength <= 4) {
-    const result = overlap * lengthRatio;
-    setBoundedCache(cache.sequence, key, result, cache.maxSize);
-    return result;
+    return overlap * lengthRatio;
   }
 
   const words1 = s1.split(/\s+/).filter(Boolean);
@@ -161,16 +154,12 @@ export function sequenceSimilarity(cand1: string, cand2: string, cache: Similari
   if (words1.length > 1 || words2.length > 1) {
     const wordOverlap = jaccard(new Set(words1), new Set(words2));
     if (wordOverlap > 0.4) {
-      setBoundedCache(cache.sequence, key, wordOverlap, cache.maxSize);
       return wordOverlap;
     }
   }
 
   const trigramOverlap = jaccard(trigrams([...s1]), trigrams([...s2]));
-  const result = Math.min((0.3 * lengthRatio) + (0.2 * overlap) + (0.5 * trigramOverlap), 1);
-
-  setBoundedCache(cache.sequence, key, result, cache.maxSize);
-  return result;
+  return (0.3 * lengthRatio) + (0.2 * overlap) + (0.5 * trigramOverlap);
 }
 
 /**
@@ -295,8 +284,8 @@ function jaccard(left: Set<string>, right: Set<string>): number {
       common += 1;
     }
   }
-  const union = left.size + right.size - common;
-  return union === 0 ? 0 : common / union;
+  // At least one set is nonempty in every scoring branch.
+  return common / (left.size + right.size - common);
 }
 
 /** @internal */
@@ -308,11 +297,6 @@ export function trigrams(chars: string[]): Set<string> {
   }
 
   return result;
-}
-
-/** @internal */
-export function aggressivePreFilter(cand1: string, cand2: string): boolean {
-  return cand1 === cand2 || passesSequenceFilter(codePoints(cand1), codePoints(cand2));
 }
 
 function passesSequenceFilter(chars1: Characters, chars2: Characters): boolean {
@@ -334,11 +318,7 @@ function passesSequenceFilter(chars1: Characters, chars2: Characters): boolean {
     }
   }
 
-  if (Math.abs(countSpaces(chars1) - countSpaces(chars2)) > 1) {
-    return false;
-  }
-
-  return true;
+  return Math.abs(countSpaces(chars1) - countSpaces(chars2)) <= 1;
 }
 
 /** @internal */
@@ -363,11 +343,9 @@ function getCached(cache: Map<string, number>, key: string): number | undefined 
 }
 
 function setBoundedCache(cache: Map<string, number>, key: string, value: number, maxSize: number): void {
-  if (!cache.has(key) && cache.size >= maxSize) {
-    const oldestKey = cache.keys().next().value;
-    if (oldestKey != null) {
-      cache.delete(oldestKey);
-    }
+  // Called only after a miss. Positive capacity guarantees an oldest entry here.
+  if (cache.size >= maxSize) {
+    cache.delete(cache.keys().next().value!);
   }
 
   cache.set(key, value);

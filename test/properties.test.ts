@@ -1,10 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import {
-  createSimilarityCache, extractKeywordDetails, extractYakeKeywords, jaroSimilarity,
-  levenshteinSimilarity, sequenceSimilarity, type KeywordResult,
-} from "../src/index.js";
+import { extractKeywordDetails, extractYakeKeywords, type KeywordResult } from "../src/index.js";
 
 // Real, repeated words exercise aggregation, unlike unconstrained short strings
 // which often produce no candidates. The generator itself supplies the oracle.
@@ -44,28 +41,53 @@ describe("property-based invariants", () => {
     }));
   });
 
+  // Within a family, only the third letter changes. Three of five distinct
+  // letters overlap, one edit suffices and three matches stay in order.
+  // The two families have disjoint alphabets, so cross-family scores are zero.
+  it.each([
+    { dedupFunc: "seqm", score: 3 / 5 },
+    { dedupFunc: "levs", score: 3 / 4 },
+    { dedupFunc: "jaro", score: 5 / 6 },
+  ])("keeps exact $dedupFunc ties and drops lower-ranked variants just below the boundary", ({ dedupFunc, score }) => {
+    const words = ["bake", "base", "fold", "fond", "ford"];
+    fc.assert(fc.property(
+      fc.shuffledSubarray(words, { minLength: words.length }), fc.array(fc.constantFrom(...words)),
+      (order, repeats) => {
+        const text = [...order, ...repeats].join(" ");
+        const extract = (dedupLim: number) => extractKeywordDetails(text, { n: 1, stopwords: [], dedupFunc, dedupLim });
+        const ranked = extract(1);
+        expect(ranked).toHaveLength(words.length);
+        const winners = ranked.filter(({ keyword }, i) => ranked.findIndex((item) => item.keyword[0] === keyword[0]) === i);
+        expect(extract(score)).toEqual(ranked);
+        expect(extract(score - Number.EPSILON)).toEqual(winners);
+        expect(extract(0)).toEqual(winners);
+      },
+    ), { numRuns: 30 });
+  });
+
   it("returns the greedy survivors in rank order, with a strict threshold and top applied last", () => {
-    const measures = { seqm: sequenceSimilarity, jaro: jaroSimilarity, levs: levenshteinSimilarity };
+    // Generate stable scores for ordered pairs, including ties and asymmetric
+    // comparisons. Eliminate each winner's neighbours from the remaining list.
+    const scores = fc.constantFrom(0, 0.5, 0.9, 1);
     fc.assert(fc.property(
       sentences, fc.integer({ min: 1, max: 12 }),
-      fc.constantFrom("seqm" as const, "jaro" as const, "levs" as const), fc.constantFrom<number | "exact">(0, 0.5, 0.9, 1, "exact"),
-      (parts, top, dedupFunc, limit) => {
+      fc.func<[string, string], number>(scores), scores,
+      (parts, top, dedupStrategy, dedupLim) => {
         const text = textOf([["model", "models", "modern"], ...parts]);
         const raw = extractKeywordDetails(text, { stopwords: [], dedupLim: 1, top: 200 });
         expect(raw.length).toBeGreaterThan(2);
         expect(new Set(raw.map((item) => item.normalizedKeyword)).size).toBe(raw.length);
         for (let i = 1; i < raw.length; i++) expect(raw[i]!.score).toBeGreaterThanOrEqual(raw[i - 1]!.score);
 
-        const cache = createSimilarityCache();
-        const measure = (a: KeywordResult, b: KeywordResult) =>
-          measures[dedupFunc](a.normalizedKeyword, b.normalizedKeyword, cache);
-        const dedupLim = limit === "exact" ? measure(raw[0]!, raw[1]!) : limit;
         const expected: KeywordResult[] = [];
-        for (const candidate of raw) {
-          if (expected.every((winner) => measure(candidate, winner) <= dedupLim)) expected.push(candidate);
-          if (expected.length === top) break;
+        let remaining = raw;
+        while (remaining.length > 0 && expected.length < top) {
+          const winner = remaining[0]!;
+          expected.push(winner);
+          remaining = remaining.slice(1).filter((item) =>
+            dedupStrategy(item.normalizedKeyword, winner.normalizedKeyword) <= dedupLim);
         }
-        const result = extractKeywordDetails(text, { dedupFunc, dedupLim, stopwords: [], top });
+        const result = extractKeywordDetails(text, { dedupStrategy, dedupLim, stopwords: [], top });
         expect(result).toEqual(expected);
       },
     ));

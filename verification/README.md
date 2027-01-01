@@ -78,8 +78,13 @@ sources of expected results.
 
 - Enumerate every contiguous n-gram in generated sentences. Check first
   surface form, frequency, exact locations, and complete candidate sets.
-- Build the greedy selection from the full undeduplicated list and direct
-  similarity calls. Include an exact threshold and apply top last.
+- Generate scores for ordered pairs. Starting with the full ranked list,
+  take the first remaining candidate and eliminate its near duplicates.
+  Compare the winners with the extractor's scan, including ties and top limits.
+- Shuffle and repeat two families of words with known similarity scores.
+  Check the exact cutoff and a threshold just below it for each built-in
+  measure. Use distinct Unicode characters to predict the effect of a
+  substitution on trigrams and of a swap across Jaro's matching window.
 - Check all 64 feature masks, vary window and phrase length, and compare
   Unicode edit distance against a separate full-matrix implementation.
 - Generate document streams with alternating languages, one-shot iterables,
@@ -106,7 +111,36 @@ own. Metadata and strategy instances are shared by reference. No score
 rollback can undo arbitrary external side effects. The models do not prove
 numerical parity or correctness on arbitrary text.
 
+## Similarity regression checks
+
+The allocation tests in [similarity-performance.test.ts](../test/similarity-performance.test.ts)
+observe array sizes during synchronous comparisons. They check the width
+of the single edit row, Jaro match arrays, empty inputs and reversed cache
+hits. Run `npm run benchmark:core` separately for wall-clock measurements.
+
+The [entry point test](../test/module-load.test.ts) imports Yaket inside a
+test body. Vitest runs this file first so that Stryker can record an import
+failure as a failed test. A static import can fail before any tests register.
+When narrowing a mutation run with `--testFiles`, include this file to check
+initialization.
+
 ## Mutation results
+
+### Similarity follow-up
+
+The [run on `1a69eca`](https://github.com/adewale/yaket/actions/runs/53105746643/job/164448419400)
+had 40 survivors in `similarity.ts`. Replaying those changes against the
+original source with the new tests caught 13 score changes, 12 changes to
+allocations, and four exceptions during module initialization.
+
+After simplification, the full local run killed 694 of 735 mutations directly.
+Stryker counted 14 timeouts for a score of 96.33%. There were 23 survivors
+and four uncovered mutations overall. In `similarity.ts`, 287 were killed,
+13 timed out and six survived (98.04%). None were uncovered. The six
+survivors change splitting before empty words are filtered out, run a Jaro
+loop for one extra iteration, or swap equal keys or equal-length inputs.
+
+### Earlier audit
 
 The full Stryker run on the audit build exercised 702 mutations in
 `KeywordExtractor`, `SingleWord`, `ComposedWord` and `similarity`.
