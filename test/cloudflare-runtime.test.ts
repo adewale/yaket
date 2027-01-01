@@ -3,6 +3,15 @@ import { describe, expect, it } from "vitest";
 import { extractFromDocument, extractKeywordDetails, extractKeywords, extractYakeKeywords, TextHighlighter } from "../src/index.js";
 
 describe("cloudflare worker runtime", () => {
+  it("keeps long-document phrase locations exact in the Worker runtime", () => {
+    const text = "Data science. Data engineering. Open science. ".repeat(200);
+    const details = extractKeywordDetails(text, { n: 2, top: 20, features: [] });
+    const phrase = details.find((item) => item.normalizedKeyword === "data science");
+    expect(phrase?.sentenceIds).toEqual(Array.from({ length: 200 }, (_, i) => 3 * i));
+    expect(phrase?.occurrences).toBe(200);
+    expect(details.every(({ score }) => Number.isFinite(score) && score > 0)).toBe(true);
+  });
+
   it("runs the core APIs inside the Cloudflare worker pool", () => {
     const tuples = extractKeywords("Cloudflare Workers execute close to users.", { language: "en", n: 2, top: 5 });
     const details = extractKeywordDetails("Agent swarms coordinate work.", { language: "en", n: 2, top: 5 });

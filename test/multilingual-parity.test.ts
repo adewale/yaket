@@ -1,178 +1,44 @@
-import { describe, expect, it } from "vitest";
 import fc from "fast-check";
+import { describe, expect, it } from "vitest";
 
-import { KeywordExtractor, extractKeywords, supportedLanguages } from "../src/index.js";
+import { benchmarkPython } from "../scripts/python-yake.js";
+import { extractKeywords, getStopwordText, supportedLanguages } from "../src/index.js";
+import { compareRankings, multilingualCases } from "./fixtures/multilingual.js";
+import { hasPythonReference } from "./helpers/python-reference.js";
 
-/**
- * Frozen multilingual parity samples.
- *
- * Each entry's `expectedHead` is the longest leading prefix of the upstream
- * Python YAKE output (lan, n, top, default dedup) that Yaket reproduces today.
- * Source: upstream YAKE 0.7.x, captured against the documented `(lan, n)`
- * for each sample. Heads are trimmed before any upstream tie that depends on
- * candidate insertion order (those are tracked separately as drift, not parity).
- */
-interface MultilingualParityCase {
-  readonly name: string;
-  readonly language: string;
-  readonly n: number;
-  readonly text: string;
-  readonly expectedHead: readonly string[];
-}
+describe.skipIf(!hasPythonReference)("live multilingual parity", () => {
+  it("matches every returned keyword, position, and score with identical stopword rules", () => {
+    const upstream = benchmarkPython(multilingualCases);
+    let matchedPositions = 0;
+    let sharedKeywords = 0;
+    for (const [index, fixture] of multilingualCases.entries()) {
+      const { language, name, text, top, expected } = fixture;
+      const reference = upstream[index]!.keywords;
+      const pythonKeywords = reference.map(([keyword]) => keyword);
+      expect(pythonKeywords, name).toEqual(expected);
 
-const portugueseN3Text = `
-    "Conta-me Histórias." Xutos inspiram projeto premiado. A plataforma "Conta-me Histórias" foi distinguida com o Prémio Arquivo.pt, atribuído a trabalhos inovadores de investigação ou aplicação de recursos preservados da Web, através dos serviços de pesquisa e acesso disponibilizados publicamente pelo Arquivo.pt . Nesta plataforma em desenvolvimento, o utilizador pode pesquisar sobre qualquer tema e ainda executar alguns exemplos predefinidos. Como forma de garantir a pluralidade e diversidade de fontes de informação, esta são utilizadas 24 fontes de notícias eletrónicas, incluindo a TSF. Uma versão experimental (beta) do "Conta-me Histórias" está disponível aqui.
-    A plataforma foi desenvolvida por Ricardo Campos investigador do LIAAD do INESC TEC e docente do Instituto Politécnico de Tomar, Arian Pasquali e Vitor Mangaravite, também investigadores do LIAAD do INESC TEC, Alípio Jorge, coordenador do LIAAD do INESC TEC e docente na Faculdade de Ciências da Universidade do Porto, e Adam Jatwot docente da Universidade de Kyoto.
-    `;
+      const options = { language, n: 3, top };
+      const actual = extractKeywords(text, options);
+      const { shared, sameRank } = compareRankings(actual.map(([keyword]) => keyword), pythonKeywords);
+      expect(shared, name).toBe(top);
+      expect(sameRank, name).toBe(top);
+      matchedPositions += sameRank;
+      sharedKeywords += shared;
 
-const germanText =
-  "Maschinelles Lernen und künstliche Intelligenz sind wichtige Technologien für die digitale Transformation. Künstliche Intelligenz verändert die Art, wie Unternehmen Entscheidungen treffen.";
-
-const spanishText =
-  "El aprendizaje automático y la inteligencia artificial transforman la industria moderna. La inteligencia artificial permite a las empresas tomar decisiones basadas en datos.";
-
-const italianText =
-  "L'apprendimento automatico e l'intelligenza artificiale trasformano l'industria moderna. L'intelligenza artificiale aiuta le aziende a prendere decisioni basate sui dati.";
-
-const frenchText =
-  "L'apprentissage automatique et l'intelligence artificielle transforment l'industrie moderne. L'intelligence artificielle aide les entreprises à prendre des décisions basées sur les données.";
-
-const dutchText =
-  "Machinaal leren en kunstmatige intelligentie veranderen de moderne industrie. Kunstmatige intelligentie helpt bedrijven beslissingen te nemen op basis van data.";
-
-const russianText =
-  "Машинное обучение и искусственный интеллект меняют современную промышленность. Искусственный интеллект помогает компаниям принимать решения на основе данных.";
-
-const arabicText =
-  "التعلم الآلي والذكاء الاصطناعي يحولان الصناعة الحديثة. الذكاء الاصطناعي يساعد الشركات على اتخاذ قرارات تعتمد على البيانات.";
-
-const cases: MultilingualParityCase[] = [
-  {
-    // upstream: tests/test_yake.py::test_n3_PT
-    name: "test_n3_PT",
-    language: "pt",
-    n: 3,
-    text: portugueseN3Text,
-    expectedHead: [
-      "Conta-me Histórias",
-      "LIAAD do INESC",
-      "INESC TEC",
-      "Conta-me",
-      "Histórias",
-      "Prémio Arquivo.pt",
-      "LIAAD",
-      "INESC",
-      "TEC",
-    ],
-  },
-  {
-    name: "german-ai-paragraph",
-    language: "de",
-    n: 3,
-    text: germanText,
-    expectedHead: [
-      "Maschinelles Lernen",
-      "digitale Transformation",
-      "wichtige Technologien",
-      "künstliche Intelligenz",
-      "Unternehmen Entscheidungen treffen",
-    ],
-  },
-  {
-    name: "spanish-ai-paragraph",
-    language: "es",
-    n: 3,
-    text: spanishText,
-    expectedHead: [
-      "inteligencia artificial transforman",
-      "industria moderna",
-      "inteligencia artificial",
-      "inteligencia artificial permite",
-      "aprendizaje automático",
-    ],
-  },
-  {
-    name: "italian-ai-paragraph",
-    language: "it",
-    n: 3,
-    text: italianText,
-    expectedHead: [
-      "trasformano l'industria moderna",
-      "artificiale trasformano l'industria",
-      "L'apprendimento automatico",
-      "l'industria moderna",
-      "l'intelligenza artificiale trasformano",
-    ],
-  },
-  {
-    name: "french-ai-paragraph",
-    language: "fr",
-    n: 3,
-    text: frenchText,
-    expectedHead: [
-      "transforment l'industrie moderne",
-      "artificielle transforment l'industrie",
-      "L'apprentissage automatique",
-      "l'industrie moderne",
-      "l'intelligence artificielle transforment",
-    ],
-  },
-  {
-    name: "dutch-ai-paragraph",
-    language: "nl",
-    n: 3,
-    text: dutchText,
-    expectedHead: [
-      "Machinaal leren",
-      "moderne industrie",
-      "kunstmatige intelligentie veranderen",
-      "veranderen de moderne",
-      "kunstmatige intelligentie",
-    ],
-  },
-  {
-    name: "russian-ai-paragraph",
-    language: "ru",
-    n: 3,
-    text: russianText,
-    expectedHead: [
-      "меняют современную промышленность",
-      "интеллект меняют современную",
-      "Машинное обучение",
-      "современную промышленность",
-      "искусственный интеллект меняют",
-    ],
-  },
-  {
-    // upstream ranks four candidates with byte-identical scores at positions 3-5;
-    // pin only the unambiguous prefix until tie-break parity is investigated.
-    name: "arabic-ai-paragraph",
-    language: "ar",
-    n: 3,
-    text: arabicText,
-    expectedHead: [
-      "التعلم الآلي والذكاء",
-      "يحولان الصناعة الحديثة",
-    ],
-  },
-];
-
-describe("multilingual parity", () => {
-  for (const fixture of cases) {
-    it(`reproduces upstream Python YAKE head for ${fixture.name}`, () => {
-      const extractor = new KeywordExtractor({
-        language: fixture.language,
-        n: fixture.n,
-        top: Math.max(fixture.expectedHead.length, 10),
-      });
-
-      const head = extractor.extractKeywords(fixture.text)
-        .slice(0, fixture.expectedHead.length)
-        .map(([keyword]) => keyword);
-
-      expect(head).toEqual([...fixture.expectedHead]);
-    });
-  }
+      // Python preserves the space in the Italian stopword "città ". Yaket trims
+      // it, changing frequency statistics in this document but none of the ranks.
+      // Compare scores under the same stopword policy while testing default ranks above.
+      const scored = name === "it-capital-city"
+        ? extractKeywords(text, { ...options, stopwords: getStopwordText(language).split("\n") })
+        : actual;
+      expect(scored.map(([keyword]) => keyword), name).toEqual(pythonKeywords);
+      for (const [rank, [keyword, score]] of scored.entries()) {
+        expect(Math.abs(score - reference[rank]![1]), `${name}: ${keyword}`).toBeLessThanOrEqual(1e-12);
+      }
+    }
+    expect(sharedKeywords).toBeGreaterThanOrEqual(350);
+    expect(matchedPositions).toBeGreaterThanOrEqual(350);
+  });
 });
 
 describe("multilingual property invariants", () => {
@@ -183,7 +49,7 @@ describe("multilingual property invariants", () => {
     fc.assert(
       fc.property(
         fc.constantFrom(...sampleLanguages),
-        fc.string({ minLength: 0, maxLength: 200 }),
+        fc.string({ unit: "grapheme", minLength: 0, maxLength: 200 }),
         (language, text) => {
           extractKeywords(text, { language, n: 3, top: 5 });
         },
@@ -192,33 +58,30 @@ describe("multilingual property invariants", () => {
     );
   });
 
-  it("returns deterministic results across repeated runs for the same language input", () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...sampleLanguages),
-        fc.string({ minLength: 8, maxLength: 200 }),
-        (language, text) => {
-          const first = extractKeywords(text, { language, n: 3, top: 10 });
-          const second = extractKeywords(text, { language, n: 3, top: 10 });
-          expect(second).toEqual(first);
-        },
-      ),
-      { numRuns: 60 },
-    );
+  it("returns the exact pinned prefix for arbitrary document and top combinations", () => {
+    fc.assert(fc.property(
+      fc.constantFrom(...multilingualCases),
+      fc.integer({ min: 1, max: 10 }),
+      ({ language, text, expected }, top) => {
+        const options = { language, n: 3, top };
+        const first = extractKeywords(text, options);
+        expect(first.map(([k]) => k)).toEqual(expected.slice(0, top));
+        expect(extractKeywords(text, options)).toEqual(first);
+      },
+    ));
   });
 
-  it("respects the top option as a hard upper bound across languages", () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...sampleLanguages),
-        fc.string({ minLength: 8, maxLength: 200 }),
-        fc.integer({ min: 1, max: 8 }),
-        (language, text, top) => {
-          const result = extractKeywords(text, { language, n: 3, top });
-          expect(result.length).toBeLessThanOrEqual(top);
-        },
-      ),
-      { numRuns: 60 },
-    );
+  it("keeps the generated content words and removes only the supplied stopword", () => {
+    const words = ["analyse", "science", "città", "машина", "εργασία", "数据分析", "المعلومات", "índice"];
+    fc.assert(fc.property(
+      fc.constantFrom(...sampleLanguages),
+      fc.shuffledSubarray(words, { minLength: 3 }),
+      fc.integer({ min: 1, max: 4 }),
+      (language, [stop, ...content], repeats) => {
+        const text = [stop!, ...content, ...Array<string>(repeats).fill(content[0]!)].join(" ");
+        const actual = extractKeywords(text, { language, stopwords: [stop!], top: words.length, n: 1, dedupLim: 1 });
+        expect(actual.map(([k]) => k).sort()).toEqual([...content].sort());
+      },
+    ));
   });
 });

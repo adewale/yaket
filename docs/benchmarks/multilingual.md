@@ -1,318 +1,50 @@
-# Multilingual Benchmark
-
-- Languages compared: 9
-- `top`: 10, max n-gram: 3
-- Python YAKE available: yes
-
-## Parity Summary
-
-| Language | Yaket runtime (ms) | Head match (leading exact prefix) | Top-K overlap |
-|---|---:|---:|---:|
-| English (`en`) | 4.23 | 10/10 | 10/10 |
-| German (`de`) | 1.02 | 10/10 | 10/10 |
-| Spanish (`es`) | 1.26 | 9/10 | 9/10 |
-| French (`fr`) | 0.73 | 10/10 | 10/10 |
-| Italian (`it`) | 0.68 | 10/10 | 10/10 |
-| Portuguese (`pt`) | 0.87 | 10/10 | 10/10 |
-| Dutch (`nl`) | 0.76 | 10/10 | 10/10 |
-| Russian (`ru`) | 3.13 | 10/10 | 10/10 |
-| Arabic (`ar`) | 0.57 | 0/10 | 10/10 |
-
-## Per-language results
-
-### English (`en`)
-
-Yaket runtime: 4.23 ms
-
-**Yaket top keywords**
-
-- Cloudflare Workers run
-- Workers run JavaScript
-- Cloudflare Workers
-- close to users
-- Workers run
-- run JavaScript
-- Modern edge runtimes
-- Workers
-- edge runtimes shrink
-- Modern edge
-
-**Python YAKE top keywords**
-
-- Cloudflare Workers run
-- Workers run JavaScript
-- Cloudflare Workers
-- close to users
-- Workers run
-- run JavaScript
-- Modern edge runtimes
-- Workers
-- edge runtimes shrink
-- Modern edge
-
-Leading exact-match prefix: 10
-Top-10 set overlap: 10
-
-### German (`de`)
-
-Yaket runtime: 1.02 ms
-
-**Yaket top keywords**
-
-- Maschinelles Lernen
-- digitale Transformation
-- wichtige Technologien
-- künstliche Intelligenz
-- Künstliche Intelligenz verändert
-- Unternehmen Entscheidungen treffen
-- Lernen und künstliche
-- Unternehmen Entscheidungen
-- Software die Arbeit
-- Transformation
-
-**Python YAKE top keywords**
-
-- Maschinelles Lernen
-- digitale Transformation
-- wichtige Technologien
-- künstliche Intelligenz
-- Künstliche Intelligenz verändert
-- Unternehmen Entscheidungen treffen
-- Lernen und künstliche
-- Unternehmen Entscheidungen
-- Software die Arbeit
-- Transformation
-
-Leading exact-match prefix: 10
-Top-10 set overlap: 10
-
-### Spanish (`es`)
-
-Yaket runtime: 1.26 ms
-
-**Yaket top keywords**
-
-- inteligencia artificial transforman
-- industria moderna
-- inteligencia artificial
-- inteligencia artificial permite
-- aprendizaje automático
-- transforman la industria
-- artificial transforman
-- inteligencia
-- moderna
-- tomar decisiones basadas
-
-**Python YAKE top keywords**
-
-- inteligencia artificial transforman
-- industria moderna
-- inteligencia artificial
-- inteligencia artificial permite
-- aprendizaje automático
-- transforman la industria
-- artificial transforman
-- inteligencia
-- moderna
-- empresas tomar decisiones
-
-Leading exact-match prefix: 9
-Top-10 set overlap: 9
-
-### French (`fr`)
-
-Yaket runtime: 0.73 ms
-
-**Yaket top keywords**
-
-- transforment l'industrie moderne
-- artificielle transforment l'industrie
-- L'apprentissage automatique
-- l'industrie moderne
-- l'intelligence artificielle transforment
-- transforment l'industrie
-- l'intelligence artificielle
-- artificielle transforment
-- L'intelligence artificielle aide
-- L'apprentissage
-
-**Python YAKE top keywords**
-
-- transforment l'industrie moderne
-- artificielle transforment l'industrie
-- L'apprentissage automatique
-- l'industrie moderne
-- l'intelligence artificielle transforment
-- transforment l'industrie
-- l'intelligence artificielle
-- artificielle transforment
-- L'intelligence artificielle aide
-- L'apprentissage
-
-Leading exact-match prefix: 10
-Top-10 set overlap: 10
-
-### Italian (`it`)
-
-Yaket runtime: 0.68 ms
-
-**Yaket top keywords**
-
-- trasformano l'industria moderna
-- artificiale trasformano l'industria
-- L'apprendimento automatico
-- l'industria moderna
-- l'intelligenza artificiale trasformano
-- trasformano l'industria
-- l'intelligenza artificiale
-- artificiale trasformano
-- L'intelligenza artificiale aiuta
-- L'apprendimento
-
-**Python YAKE top keywords**
-
-- trasformano l'industria moderna
-- artificiale trasformano l'industria
-- L'apprendimento automatico
-- l'industria moderna
-- l'intelligenza artificiale trasformano
-- trasformano l'industria
-- l'intelligenza artificiale
-- artificiale trasformano
-- L'intelligenza artificiale aiuta
-- L'apprendimento
-
-Leading exact-match prefix: 10
-Top-10 set overlap: 10
-
-### Portuguese (`pt`)
-
-Yaket runtime: 0.87 ms
-
-**Yaket top keywords**
-
-- Conta-me Histórias
-- Conta-me
-- Histórias
-- Prémio Arquivo.pt
-- INESC TEC
-- inspiram projeto premiado
-- Xutos inspiram projeto
-- Ricardo Campos investigador
-- Ricardo Campos
-- LIAAD do INESC
-
-**Python YAKE top keywords**
-
-- Conta-me Histórias
-- Conta-me
-- Histórias
-- Prémio Arquivo.pt
-- INESC TEC
-- inspiram projeto premiado
-- Xutos inspiram projeto
-- Ricardo Campos investigador
-- Ricardo Campos
-- LIAAD do INESC
-
-Leading exact-match prefix: 10
-Top-10 set overlap: 10
-
-### Dutch (`nl`)
-
-Yaket runtime: 0.76 ms
-
-**Yaket top keywords**
-
-- Machinaal leren
-- moderne industrie
-- kunstmatige intelligentie veranderen
-- veranderen de moderne
-- kunstmatige intelligentie
-- intelligentie veranderen
-- Machinaal
-- industrie
-- Kunstmatige intelligentie helpt
-- kunstmatige
-
-**Python YAKE top keywords**
-
-- Machinaal leren
-- moderne industrie
-- kunstmatige intelligentie veranderen
-- veranderen de moderne
-- kunstmatige intelligentie
-- intelligentie veranderen
-- Machinaal
-- industrie
-- Kunstmatige intelligentie helpt
-- kunstmatige
-
-Leading exact-match prefix: 10
-Top-10 set overlap: 10
-
-### Russian (`ru`)
-
-Yaket runtime: 3.13 ms
-
-**Yaket top keywords**
-
-- меняют современную промышленность
-- интеллект меняют современную
-- Машинное обучение
-- современную промышленность
-- искусственный интеллект меняют
-- меняют современную
-- искусственный интеллект
-- интеллект меняют
-- Машинное
-- промышленность
-
-**Python YAKE top keywords**
-
-- меняют современную промышленность
-- интеллект меняют современную
-- Машинное обучение
-- современную промышленность
-- искусственный интеллект меняют
-- меняют современную
-- искусственный интеллект
-- интеллект меняют
-- Машинное
-- промышленность
-
-Leading exact-match prefix: 10
-Top-10 set overlap: 10
-
-### Arabic (`ar`)
-
-Yaket runtime: 0.57 ms
-
-**Yaket top keywords**
-
-- التعلم الآلي والذكاء
-- يحولان الصناعة الحديثة
-- الاصطناعي يحولان الصناعة
-- والذكاء الاصطناعي يحولان
-- الآلي والذكاء الاصطناعي
-- التعلم الآلي
-- الصناعة الحديثة
-- الآلي والذكاء
-- يحولان الصناعة
-- الذكاء الاصطناعي يساعد
-
-**Python YAKE top keywords**
-
-- يحولان الصناعة الحديثة
-- التعلم الآلي والذكاء
-- الآلي والذكاء الاصطناعي
-- والذكاء الاصطناعي يحولان
-- الاصطناعي يحولان الصناعة
-- التعلم الآلي
-- الصناعة الحديثة
-- الآلي والذكاء
-- يحولان الصناعة
-- الذكاء الاصطناعي يساعد
-
-Leading exact-match prefix: 0
-Top-10 set overlap: 10
+# Multilingual benchmark
+
+Yaket matched **350/350 keywords** and **350/350 positions** against Python YAKE `f7944f645106d8c37c6999a1ba66d222f215a151`.
+The [corpus](../../test/fixtures/multilingual.ts) contains 32 documents in 9 languages. It uses up to three words per keyword, default deduplication and the top ten results except for the longer Portuguese sample, which uses forty.
+
+Both systems use their default stopwords. The Italian capital-city sample has a score difference because Python retains a trailing space in the stopword entry for `città` and Yaket trims it.
+
+The prefix counts uninterrupted matches starting at rank one. The last column compares scores for shared keywords regardless of rank.
+
+| Document | Language | Shared keywords | Same rank | Prefix | Max absolute score difference |
+|---|---|---:|---:|---:|---:|
+| de-ai-paragraph | de | 10/10 | 10/10 | 10 | 2.78e-17 |
+| de-edge-runtime | de | 10/10 | 10/10 | 10 | 0.00e+0 |
+| de-capital-city | de | 10/10 | 10/10 | 10 | 5.55e-17 |
+| fr-ai-paragraph | fr | 10/10 | 10/10 | 10 | 1.39e-17 |
+| fr-capital-city | fr | 10/10 | 10/10 | 10 | 5.55e-17 |
+| fr-pipelines | fr | 10/10 | 10/10 | 10 | 2.78e-17 |
+| es-ai-paragraph | es | 10/10 | 10/10 | 10 | 2.78e-17 |
+| es-capital-city | es | 10/10 | 10/10 | 10 | 0.00e+0 |
+| es-cloud-platform | es | 10/10 | 10/10 | 10 | 5.55e-17 |
+| it-ai-paragraph | it | 10/10 | 10/10 | 10 | 1.39e-17 |
+| it-capital-city | it | 10/10 | 10/10 | 10 | 8.36e-3 |
+| it-indexing | it | 10/10 | 10/10 | 10 | 6.94e-18 |
+| pt-ai-paragraph | pt | 10/10 | 10/10 | 10 | 2.78e-17 |
+| pt-capital-city | pt | 10/10 | 10/10 | 10 | 1.39e-17 |
+| pt-pipelines | pt | 10/10 | 10/10 | 10 | 0.00e+0 |
+| nl-ai-paragraph | nl | 10/10 | 10/10 | 10 | 2.78e-17 |
+| nl-capital-city | nl | 10/10 | 10/10 | 10 | 1.11e-16 |
+| nl-pipelines | nl | 10/10 | 10/10 | 10 | 0.00e+0 |
+| ru-ai-paragraph | ru | 10/10 | 10/10 | 10 | 1.39e-17 |
+| ru-capital-city | ru | 10/10 | 10/10 | 10 | 0.00e+0 |
+| ru-data-platforms | ru | 10/10 | 10/10 | 10 | 0.00e+0 |
+| en-benchmark | en | 10/10 | 10/10 | 10 | 2.78e-17 |
+| de-benchmark | de | 10/10 | 10/10 | 10 | 6.94e-18 |
+| es-benchmark | es | 10/10 | 10/10 | 10 | 1.11e-16 |
+| fr-benchmark | fr | 10/10 | 10/10 | 10 | 5.55e-17 |
+| it-benchmark | it | 10/10 | 10/10 | 10 | 5.55e-17 |
+| pt-benchmark | pt | 10/10 | 10/10 | 10 | 2.78e-17 |
+| nl-benchmark | nl | 10/10 | 10/10 | 10 | 8.33e-17 |
+| ru-benchmark | ru | 10/10 | 10/10 | 10 | 4.16e-17 |
+| ar-benchmark | ar | 10/10 | 10/10 | 10 | 2.08e-17 |
+| pt-upstream-n3 | pt | 40/40 | 40/40 | 40 | 8.33e-17 |
+| ar-ai-paragraph | ar | 10/10 | 10/10 | 10 | 0.00e+0 |
+
+## Timing
+
+Median across documents, with one timed extraction per input after a warmup. Timings include extractor construction and exclude process startup. Use the core benchmark for repeated measurements.
+
+- Yaket took 2.21 ms per document.
+- Python YAKE took 2.35 ms per document.

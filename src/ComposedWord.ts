@@ -7,6 +7,9 @@ type NormalizedCandidateTerm = [tag: string, word: string, term: SingleWord | nu
 
 export class ComposedWord {
   readonly tags = new Set<string>();
+  // Most candidates occur in a single sentence and never reach the output.
+  // Keep that first ID inline until a second sentence or a public read.
+  #locations: number | number[] | undefined;
   readonly kw: string;
   readonly uniqueKw: string;
   readonly size: number;
@@ -34,6 +37,34 @@ export class ComposedWord {
     this.startOrEndStopwords = this.terms[0]!.stopword || this.terms[this.terms.length - 1]!.stopword;
   }
 
+  /** Distinct sentences containing this entire candidate, in document order. */
+  get sentenceIds(): number[] {
+    if (!Array.isArray(this.#locations)) {
+      this.#locations = this.#locations === undefined ? [] : [this.#locations];
+    }
+    return this.#locations;
+  }
+
+  /** @internal Called when the document records a validated sentence ID. */
+  recordSentence(id: number): void {
+    const ids = this.#locations;
+    if (ids === undefined) {
+      this.#locations = id;
+    } else if (typeof ids === "number") {
+      if (id !== ids) this.#locations = id < ids ? [id, ids] : [ids, id];
+    } else {
+      // Generation is ordered. A caller replaying an earlier mention may
+      // need to insert it in the middle of the list.
+      const last = ids.at(-1);
+      if (last == null || id > last) {
+        ids.push(id);
+      } else if (id < last) {
+        const index = ids.findIndex((existing) => existing >= id);
+        if (ids[index] !== id) ids.splice(index, 0, id);
+      }
+    }
+  }
+
   /**
    * Merges tag information from another occurrence of the same candidate.
    */
@@ -59,9 +90,15 @@ export class ComposedWord {
   /**
    * Computes the final YAKE multi-word score.
    */
-  updateH(features?: readonly FeatureName[] | null, isVirtual = false): void {
+  updateH(features?: readonly FeatureName[] | null, isVirtual = this.tf === 0): void {
+    this.h = this.computeH(features, isVirtual);
+  }
+
+  /** Calculate without publishing the score until a scoring pass succeeds. */
+  computeH(features?: readonly FeatureName[] | null, isVirtual = this.tf === 0): number {
     let sumH = 0;
     let prodH = 1;
+    let remainingOffset = 1;
 
     for (let index = 0; index < this.terms.length; index += 1) {
       const termBase = this.terms[index]!;
@@ -73,19 +110,20 @@ export class ComposedWord {
       }
 
       if (STOPWORD_WEIGHT === "bi") {
-        let probT1 = 0;
-        if (index > 0 && termBase.g.hasEdge(this.terms[index - 1]!.id, termBase.id)) {
-          probT1 = termBase.g.getWeight(this.terms[index - 1]!.id, termBase.id) / this.terms[index - 1]!.tf;
-        }
+        // A wider window can count the same neighbor more than once per
+        // occurrence. Bound each conditional probability individually.
+        const left = this.terms[index - 1];
+        const right = this.terms[index + 1];
+        const probT1 = left?.tf ? Math.min(1, termBase.g.getWeight(left.id, termBase.id) / left.tf) : 0;
+        const probT2 = right?.tf ? Math.min(1, termBase.g.getWeight(termBase.id, right.id) / right.tf) : 0;
+        const penalty = 1 - probT1 * probT2;
+        prodH *= 1 + penalty;
 
-        let probT2 = 0;
-        if (index < this.terms.length - 1 && termBase.g.hasEdge(termBase.id, this.terms[index + 1]!.id)) {
-          probT2 = termBase.g.getWeight(termBase.id, this.terms[index + 1]!.id) / this.terms[index + 1]!.tf;
-        }
-
-        const prob = probT1 * probT2;
-        prodH *= 1 + (1 - prob);
-        sumH -= 1 - prob;
+        // Multiple stopwords can exhaust the +1 in the denominator. Never
+        // subtract from the content words' positive contribution.
+        const deduction = Math.min(remainingOffset, penalty);
+        sumH -= deduction;
+        remainingOffset -= deduction;
       }
     }
 
@@ -99,7 +137,11 @@ export class ComposedWord {
       tfUsed = tfs.length === 0 ? 1 : tfs.reduce((sum, value) => sum + value, 0) / tfs.length;
     }
 
-    this.h = prodH / ((sumH + 1) * tfUsed);
+    const score = prodH / ((sumH + 1) * tfUsed);
+    if (!Number.isFinite(score)) {
+      throw new RangeError("Composed keyword score must be finite. Check term scores and frequencies.");
+    }
+    return score;
   }
 }
 

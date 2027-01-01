@@ -1,10 +1,58 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { VALID_FEATURE_NAMES } from "../src/features.js";
 import { extractKeywordDetails, extractKeywords } from "../src/index.js";
 
 const text = "Cloudflare Workers run JavaScript at the edge. Modern edge runtimes shrink the gap between developers and the people who use their software.";
 
 describe("YAKE feature-filter option", () => {
+  it.each([NaN, Infinity, -Infinity])("rejects non-finite hook scores (%s) before ranking", (score) => {
+    expect(() => extractKeywords("data science", { singleWordScorer: { score: () => score } }))
+      .toThrow(/singleWordScorer.*finite/);
+    expect(() => extractKeywords("data science", { multiWordScorer: { score: () => score } }))
+      .toThrow(/multiWordScorer.*finite/);
+  });
+
+  it("keeps all feature subsets finite and positive, even without a denominator feature", () => {
+    for (let mask = 0; mask < 2 ** VALID_FEATURE_NAMES.length; mask += 1) {
+      const features = VALID_FEATURE_NAMES.filter((_, index) => (mask & (1 << index)) !== 0);
+      const entries = extractKeywords("data science", { features });
+      expect(entries).toHaveLength(3);
+      for (const [, score] of entries) {
+        expect(Number.isFinite(score) && score > 0, JSON.stringify(features)).toBe(true);
+      }
+    }
+    expect(extractKeywords("data science", { features: [] })).toEqual([
+      ["data science", 1 / 3], ["data", 1 / 2], ["science", 1 / 2],
+    ]);
+  });
+
+  it("scores long phrases and repeated stopwords across feature subsets and window sizes", () => {
+    fc.assert(fc.property(
+      fc.array(fc.constantFrom("alpha", "the", "and", "of", "beta", "and"), { maxLength: 18 }),
+      fc.integer({ min: 1, max: 8 }),
+      fc.integer({ min: 1, max: 7 }),
+      fc.subarray([...VALID_FEATURE_NAMES]),
+      (words, n, windowSize, features) => {
+        const input = ["alpha", "and", "beta", "and", ...words, "beta"].join(" ");
+        const entries = extractKeywords(input, { n, windowSize, features, top: 200, dedupLim: 1 });
+        expect(entries.length).toBeGreaterThanOrEqual(2);
+        expect(entries.every(([, score]) => Number.isFinite(score) && score > 0)).toBe(true);
+      },
+    ));
+  });
+
+  it.each([
+    ["data and science and science", { windowSize: 3 }, "data and science"],
+    ["data and science and technology", { windowSize: 4 }, "data and science"],
+    ["theory of the mind, theory, mind, theory, mind, theory, mind.", { n: 4 }, "theory of the mind"],
+  ] as const)("avoids zero and negative scores in %s", (input, options, phrase) => {
+    const entry = extractKeywords(input, options).find(([keyword]) => keyword === phrase);
+    expect(entry?.[1]).toBeGreaterThan(0);
+    expect(Number.isFinite(entry?.[1])).toBe(true);
+  });
+
   it("default features=null computes the full YAKE score", () => {
     const baseline = extractKeywordDetails(text, { language: "en", n: 2, top: 10 });
     expect(baseline.length).toBeLessThanOrEqual(10);

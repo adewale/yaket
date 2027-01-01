@@ -57,15 +57,7 @@ export function extractFromDocument<TMetadata = Record<string, unknown>>(
   document: InputDocument<TMetadata>,
   options: DocumentExtractionOptions = {},
 ): DocumentKeywordResult<TMetadata> {
-  const language = resolveLanguage(document, options);
-  const extractor = new KeywordExtractor({
-    ...options,
-    language,
-  });
-  const text = prepareDocumentText(document, options, language);
-  const keywords = finalizeDocumentKeywords(extractor.extractKeywordDetails(text), document, text, options, language);
-
-  return buildDocumentKeywordResult(document, extractor.config.language, keywords);
+  return processDocument(document, snapshotOptions(options));
 }
 
 /**
@@ -78,20 +70,14 @@ export function extractFromDocuments<TMetadata = Record<string, unknown>>(
   documents: Iterable<InputDocument<TMetadata>>,
   options: DocumentExtractionOptions = {},
 ): Array<DocumentKeywordResult<TMetadata>> {
-  const extractorForLanguage = createExtractorCache(options);
-
-  return [...documents].map((document) => {
-    const language = resolveLanguage(document, options);
-    const extractor = extractorForLanguage(language);
-    const text = prepareDocumentText(document, options, language);
-    const keywords = finalizeDocumentKeywords(extractor.extractKeywordDetails(text), document, text, options, language);
-
-    return buildDocumentKeywordResult(document, extractor.config.language, keywords);
-  });
+  const snapshot = snapshotOptions(options);
+  const cache = new Map<string, KeywordExtractor>();
+  return Array.from(documents, (document) => processDocument(document, snapshot, cache));
 }
 
 /**
- * Extracts keyword details for an async stream of documents.
+ * Extracts keyword details for an async stream of documents. Options are
+ * captured when the first pull starts, before awaiting the source.
  *
  * Language precedence matches `extractFromDocument`: an explicit
  * `options.language` always wins, then `document.language`, then `"en"`.
@@ -100,15 +86,10 @@ export async function* extractFromDocumentStream<TMetadata = Record<string, unkn
   documents: AsyncIterable<InputDocument<TMetadata>>,
   options: DocumentExtractionOptions = {},
 ): AsyncGenerator<DocumentKeywordResult<TMetadata>> {
-  const extractorForLanguage = createExtractorCache(options);
-
+  const snapshot = snapshotOptions(options);
+  const cache = new Map<string, KeywordExtractor>();
   for await (const document of documents) {
-    const language = resolveLanguage(document, options);
-    const extractor = extractorForLanguage(language);
-    const text = prepareDocumentText(document, options, language);
-    const keywords = finalizeDocumentKeywords(extractor.extractKeywordDetails(text), document, text, options, language);
-
-    yield buildDocumentKeywordResult(document, extractor.config.language, keywords);
+    yield processDocument(document, snapshot, cache);
   }
 }
 
@@ -133,21 +114,38 @@ export function estimateSerializedBytes(value: unknown): number {
   return new TextEncoder().encode(stableStringify(value)).length;
 }
 
-function buildDocumentKeywordResult<TMetadata>(document: InputDocument<TMetadata>, language: string, keywords: KeywordResult[]): DocumentKeywordResult<TMetadata> {
-  const result: DocumentKeywordResult<TMetadata> = {
-    id: document.id,
-    language,
-    keywords,
-  };
+function snapshotOptions(options: DocumentExtractionOptions): DocumentExtractionOptions {
+  // A new language may be encountered after a hook or stream consumer has
+  // edited the caller's options. Materialize one-shot stopword iterables once.
+  const snapshot = { ...options };
+  // Preserve method receivers without exposing the snapshot for mutation.
+  if (options.beforeExtractText != null) snapshot.beforeExtractText = options.beforeExtractText.bind(options);
+  if (options.afterExtractKeywords != null) snapshot.afterExtractKeywords = options.afterExtractKeywords.bind(options);
+  if (snapshot.features != null) snapshot.features = snapshot.features.slice();
+  if (snapshot.stopwords != null) snapshot.stopwords = [...snapshot.stopwords];
+  return snapshot;
+}
 
-  if (document.title !== undefined) {
-    result.title = document.title;
+function processDocument<TMetadata>(
+  document: InputDocument<TMetadata>,
+  options: DocumentExtractionOptions,
+  cache?: Map<string, KeywordExtractor>,
+): DocumentKeywordResult<TMetadata> {
+  // Hooks receive the source object. Keep its original identity and title
+  // even if a hook edits them. Metadata continues to be passed by reference.
+  const { id, title } = document;
+  const language = options.language ?? document.language ?? "en";
+  let extractor = cache?.get(language);
+  if (extractor == null) {
+    extractor = new KeywordExtractor({ ...options, language });
+    cache?.set(language, extractor);
   }
 
-  if (document.metadata !== undefined) {
-    result.metadata = document.metadata;
-  }
-
+  const text = prepareDocumentText(document, options, language);
+  const keywords = finalizeDocumentKeywords(extractor.extractKeywordDetails(text), document, text, options, language);
+  const result: DocumentKeywordResult<TMetadata> = { id, language, keywords };
+  if (title !== undefined) result.title = title;
+  if (document.metadata !== undefined) result.metadata = document.metadata;
   return result;
 }
 
@@ -183,38 +181,6 @@ function finalizeDocumentKeywords<TMetadata>(
     : options.afterExtractKeywords(keywords, { document, language, text });
 }
 
-function resolveLanguage<TMetadata>(
-  document: InputDocument<TMetadata>,
-  options: DocumentExtractionOptions,
-): string {
-  // Explicit option wins, then per-document language, then "en". Same rule
-  // for single-document, batch, and stream extraction so the language used
-  // by the extractor always matches the language reported in the result and
-  // in the hook contexts.
-  return options.language ?? document.language ?? "en";
-}
-
-function createExtractorCache(options: DocumentExtractionOptions): (language: string) => KeywordExtractor {
-  const cache = new Map<string, KeywordExtractor>();
-
-  return (language: string) => {
-    const existing = cache.get(language);
-    if (existing != null) {
-      return existing;
-    }
-
-    // Callers pre-resolve precedence via `resolveLanguage`, so use the
-    // already-resolved value verbatim — never override it with
-    // `options.language` here.
-    const extractor = new KeywordExtractor({
-      ...options,
-      language,
-    });
-    cache.set(language, extractor);
-    return extractor;
-  };
-}
-
 function stableStringify(value: unknown): string {
   return JSON.stringify(sortJsonValue(value));
 }
@@ -227,7 +193,7 @@ function sortJsonValue(value: unknown): unknown {
   if (value != null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
-        .sort(([left], [right]) => left.localeCompare(right))
+        .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
         .map(([key, entryValue]) => [key, sortJsonValue(entryValue)]),
     );
   }

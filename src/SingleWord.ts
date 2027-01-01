@@ -1,7 +1,14 @@
 import { featureEnabled, type FeatureName } from "./features.js";
 import { DirectedGraph } from "./graph.js";
 
+// Correctly rounded ln(3). V8's Math.log(3) can be one ULP low, enough
+// to change near ties via first-sentence position or a frequency of three.
+function logCount(value: number): number {
+  return value === 3 ? 1.0986122886681098 : Math.log(value);
+}
+
 interface GraphMetrics {
+  revision: number;
   wdr: number;
   wir: number;
   pwr: number;
@@ -66,6 +73,7 @@ export class SingleWord {
 
     occurrences.push([posSent, posText]);
     this.tf += 1;
+    this.g.recordOccurrence();
 
     if (tag === "a") {
       this.tfA += 1;
@@ -80,36 +88,37 @@ export class SingleWord {
    * Computes the final YAKE single-word score.
    */
   updateH(stats: WordStats, features?: readonly FeatureName[] | null): void {
-    const graphMetrics = this.getGraphMetrics();
-
     if (featureEnabled(features, "wrel")) {
+      const graphMetrics = this.getGraphMetrics();
       this.pl = graphMetrics.wdl / stats.maxTf;
       this.pr = graphMetrics.wdr / stats.maxTf;
       this.wrel = (0.5 + (graphMetrics.pwl * (this.tf / stats.maxTf))) + (0.5 + (graphMetrics.pwr * (this.tf / stats.maxTf)));
+    } else {
+      this.pl = 0;
+      this.pr = 0;
+      this.wrel = 1;
     }
 
-    if (featureEnabled(features, "wfreq")) {
-      this.wfreq = this.tf / (stats.avgTf + stats.stdTf);
-    }
-
-    if (featureEnabled(features, "wspread")) {
-      this.wspread = this.occurs.size / stats.numberOfSentences;
-    }
-
-    if (featureEnabled(features, "wcase")) {
-      this.wcase = Math.max(this.tfA, this.tfN) / (1 + Math.log(this.tf));
-    }
+    this.wfreq = featureEnabled(features, "wfreq") ? this.tf / (stats.avgTf + stats.stdTf) : 0;
+    this.wspread = featureEnabled(features, "wspread") ? this.occurs.size / stats.numberOfSentences : 0;
+    this.wcase = featureEnabled(features, "wcase") ? Math.max(this.tfA, this.tfN) / (1 + logCount(this.tf)) : 0;
 
     if (featureEnabled(features, "wpos")) {
       const sentenceIds = [...this.occurs.keys()].sort((a, b) => a - b);
-      this.wpos = Math.log(Math.log(3 + median(sentenceIds)));
+      const position = median(sentenceIds);
+      this.wpos = Math.log(logCount(3 + position));
+    } else {
+      this.wpos = 1;
     }
 
-    this.h = (this.wpos * this.wrel) / (this.wcase + (this.wfreq / this.wrel) + (this.wspread / this.wrel));
+    // A subset can omit all denominator features, or select only casing
+    // for an uncased word. Keep the selected numerator features effective.
+    const denominator = this.wcase + (this.wfreq / this.wrel) + (this.wspread / this.wrel);
+    this.h = (this.wpos * this.wrel) / (denominator === 0 ? 1 : denominator);
   }
 
   private getGraphMetrics(): GraphMetrics {
-    if (this.graphMetricsCache != null) {
+    if (this.graphMetricsCache?.revision === this.g.revision) {
       return this.graphMetricsCache;
     }
 
@@ -121,7 +130,7 @@ export class SingleWord {
     const wil = this.g.inWeightSum(this.id);
     const pwl = wil === 0 ? 0 : wdl / wil;
 
-    this.graphMetricsCache = { wdr, wir, pwr, wdl, wil, pwl };
+    this.graphMetricsCache = { revision: this.g.revision, wdr, wir, pwr, wdl, wil, pwl };
     return this.graphMetricsCache;
   }
 }

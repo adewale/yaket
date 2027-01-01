@@ -1,5 +1,5 @@
 const CAPITAL_LETTER_PATTERN = /^(\s*([A-Z]))/;
-const TOKEN_PATTERN = /\p{L}[\p{L}\p{M}\p{Nd}]*(?:(?:[.'’-]+|…+)[\p{L}\p{M}\p{Nd}]+)*|\p{Nd}+(?:[.,]\p{Nd}+)*|(?:\p{Extended_Pictographic}\uFE0F?)+|[^\s]/gu;
+const TOKEN_PATTERN = /\p{L}[\p{L}\p{M}\p{Nd}]*(?:(?:[.'’-]+|…+)[\p{L}\p{M}\p{Nd}]+)*|\p{Nd}+(?:[.,]\p{Nd}+)*|(?:\p{Extended_Pictographic}\uFE0F?)+|\.{3,}|[^\s]/gu;
 const ASCII_PUNCTUATION = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 const COMMON_ABBREVIATIONS = new Set([
   "dr",
@@ -30,12 +30,15 @@ export const DEFAULT_EXCLUDE = new Set(ASCII_PUNCTUATION.split(""));
  * Applies YAKE-style prefiltering before sentence/token processing.
  */
 export function preFilter(text: string): string {
-  const parts = text.split("\n");
+  const parts = text.split(/\r?\n/u);
   let buffer = "";
+  let blankLine = false;
 
   for (const part of parts) {
-    const separator = CAPITAL_LETTER_PATTERN.test(part) ? "\n\n" : " ";
+    // Explicit paragraph boundaries also separate titles from lowercase or uncased bodies.
+    const separator = blankLine || CAPITAL_LETTER_PATTERN.test(part) ? "\n\n" : " ";
     buffer += separator + part.replaceAll("\t", " ");
+    blankLine = part.trim().length === 0;
   }
 
   return buffer;
@@ -54,31 +57,22 @@ export function tokenizeSentences(text: string): string[][] {
  * Splits text into YAKE-style tokens.
  */
 export function tokenizeWords(text: string): string[] {
-  const tokens = text.match(TOKEN_PATTERN) ?? [];
+  // Keep source offsets: whitespace separates a punctuation token from the word before it.
+  const tokens = [...text.matchAll(TOKEN_PATTERN)];
   const expanded: string[] = [];
 
   for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]!;
-
-    if (token === ".") {
-      const ellipsis = consumeEllipsis(tokens, index);
-      if (ellipsis != null) {
-        expanded.push(ellipsis.value);
-        index = ellipsis.endIndex;
-        continue;
-      }
-    }
-
-    const nextToken = tokens[index + 1];
-    const nextNextToken = tokens[index + 2];
-    const tokenAfterCloser = tokens[index + 3];
+    const match = tokens[index]!;
+    const token = match[0];
+    const next = tokens[index + 1];
+    const nextToken = next?.index === match.index + token.length ? next[0] : undefined;
     if (token === "…" && nextToken != null && SENTENCE_CLOSERS.has(nextToken)) {
       expanded.push(`${token}${nextToken}`);
       index += 1;
       continue;
     }
 
-    if (nextToken === "." && shouldAttachTrailingPeriod(token, nextNextToken, tokenAfterCloser)) {
+    if (nextToken === "." && shouldAttachTrailingPeriod(token, tokens[index + 2]?.[0], tokens[index + 3]?.[0])) {
       expanded.push(...splitContractions(`${token}.`));
       index += 1;
       continue;
@@ -105,10 +99,13 @@ export function splitSentences(text: string): string[] {
   let index = 0;
 
   while (index < text.length) {
-    if (text[index] === "\n" && text[index + 1] === "\n") {
-      pushSentence(sentences, text.slice(start, index));
-      start = skipWhitespace(text, index + 2);
-      index = start;
+    if (text[index] === "\n") {
+      const next = skipWhitespace(text, index + 1);
+      if (text.slice(index + 1, next).includes("\n")) {
+        pushSentence(sentences, text.slice(start, index));
+        start = next;
+      }
+      index = next;
       continue;
     }
 
@@ -144,8 +141,7 @@ export function splitSentences(text: string): string[] {
 }
 
 function splitContractions(token: string): string[] {
-  const normalized = token.toLowerCase();
-  const apostropheIndex = Math.max(normalized.lastIndexOf("'"), normalized.lastIndexOf("’"));
+  const apostropheIndex = Math.max(token.lastIndexOf("'"), token.lastIndexOf("’"));
 
   if (apostropheIndex <= 0 || apostropheIndex >= token.length - 1) {
     return [token];
@@ -153,13 +149,13 @@ function splitContractions(token: string): string[] {
 
   const base = token.slice(0, apostropheIndex);
   const suffix = token.slice(apostropheIndex);
-  const normalizedSuffix = normalized.slice(apostropheIndex);
+  const normalizedSuffix = suffix.toLowerCase();
 
   if (["'s", "'re", "'ve", "'ll", "'d", "'m", "’s", "’re", "’ve", "’ll", "’d", "’m"].includes(normalizedSuffix)) {
     return base.length > 0 ? [base, suffix] : [token];
   }
 
-  if (normalized.endsWith("n't") && base.length > 0) {
+  if (normalizedSuffix === "'t" && /n$/iu.test(base)) {
     return [token.slice(0, -3), token.slice(-3)];
   }
 
@@ -170,26 +166,9 @@ function startsWithApostrophe(token: string): boolean {
   return token.startsWith("'") || token.startsWith("’");
 }
 
-function consumeEllipsis(tokens: string[], startIndex: number): { value: string; endIndex: number } | null {
-  let endIndex = startIndex;
-  while (tokens[endIndex + 1] === ".") {
-    endIndex += 1;
-  }
-
-  const dotCount = endIndex - startIndex + 1;
-  if (dotCount < 3) {
-    return null;
-  }
-
-  return {
-    value: ".".repeat(dotCount),
-    endIndex,
-  };
-}
-
 function shouldAttachTrailingPeriod(token: string, nextNextToken?: string, tokenAfterCloser?: string): boolean {
   const normalized = token.toLowerCase();
-  if (token.includes(".") || COMMON_ABBREVIATIONS.has(normalized)) {
+  if (/\.\p{L}$/u.test(token) || COMMON_ABBREVIATIONS.has(normalized)) {
     return true;
   }
   // segtok keeps `word.` attached when a sentence closer follows AND there is more text after it.
@@ -222,6 +201,10 @@ function shouldSplitSentence(
   }
 
   const punctuation = text[punctuationIndex]!;
+  // segtok keeps isolated punctuation inside an already space-tokenized sentence.
+  if (terminalEndIndex === punctuationIndex && punctuationIndex > sentenceStart && /\s/u.test(text[punctuationIndex - 1]!)) {
+    return false;
+  }
   if (punctuation !== ".") {
     const sentencePrefix = text.slice(sentenceStart, punctuationIndex);
     return /[\p{L}\p{M}\p{Nd}]/u.test(sentencePrefix) && nextIndex > punctuationIndex + 1;
@@ -256,7 +239,10 @@ function isDecimalPoint(text: string, punctuationIndex: number): boolean {
 }
 
 function isInitialism(text: string, punctuationIndex: number): boolean {
-  const left = text.slice(0, punctuationIndex + 1);
+  // Only the last two letter/period pairs and the preceding character
+  // can affect this suffix match. Each code point takes at most two UTF-16
+  // units, so eight units suffice even with supplementary-plane letters.
+  const left = text.slice(Math.max(0, punctuationIndex - 7), punctuationIndex + 1);
   if (/(?:\b\p{L}\.){2,}$/u.test(left)) {
     return true;
   }
@@ -333,7 +319,7 @@ export function getTag(word: string, index: number, exclude: ReadonlySet<string>
 }
 
 function isNumeric(value: string): boolean {
-  return /^\d+$/.test(value);
+  return /^\p{Nd}+$/u.test(value);
 }
 
 function isDigit(char: string): boolean {

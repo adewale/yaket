@@ -2,36 +2,33 @@
 
 These benchmark scripts compare Yaket to upstream Python YAKE on standard keyphrase datasets.
 
-Prerequisite:
-
-```bash
-python -m pip install numpy networkx segtok jellyfish
-```
+The first test rows are joined with spaces. Precision uses lowercase exact matches to BIO annotations.
+Both runtimes warm up before timing. Times include extractor construction and extraction, excluding startup and IPC.
 
 ## inspec
 
-- examples evaluated: 5
-- average top-10 overlap with Python YAKE: 4.20
-- Yaket precision@10 against gold keyphrases: 0.180
-- Python YAKE precision@10 against gold keyphrases: 0.240
-- average Yaket runtime per document (ms): 2.38
-- average Python YAKE runtime per document (ms): 262.31
+- examples evaluated: 50
+- average top-10 overlap with Python YAKE: 9.74
+- Yaket precision@10 against gold keyphrases: 0.204
+- Python YAKE precision@10 against gold keyphrases: 0.200
+- average Yaket runtime per document (ms): 2.21
+- average Python YAKE runtime per document (ms): 4.67
 
 ### Sample document
 
 - id: 1949
-- Yaket top-5: monte carlo calculations, measurement systems reports, vivo measurement systems, monte carlo, graphical user interface
+- Yaket top-5: magnetic resonance imaging, monte carlo calculations, measurement systems reports, mcnp input data, vivo measurement systems
 - Python top-5: magnetic resonance imaging, monte carlo calculations, measurement systems reports, mcnp input data, vivo measurement systems
 - Gold keyphrases: graphical user interface, computation phantoms, calibration, in vivo measurement systems, computational phantoms, monte carlo calculations, in vivo measurements, radionuclides, tissues, worker
 
 ## semeval2010
 
-- examples evaluated: 5
-- average top-10 overlap with Python YAKE: 8.40
-- Yaket precision@10 against gold keyphrases: 0.140
-- Python YAKE precision@10 against gold keyphrases: 0.080
-- average Yaket runtime per document (ms): 75.34
-- average Python YAKE runtime per document (ms): 318.48
+- examples evaluated: 50
+- average top-10 overlap with Python YAKE: 9.14
+- Yaket precision@10 against gold keyphrases: 0.120
+- Python YAKE precision@10 against gold keyphrases: 0.104
+- average Yaket runtime per document (ms): 89.86
+- average Python YAKE runtime per document (ms): 343.90
 
 ### Sample document
 

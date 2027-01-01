@@ -59,7 +59,8 @@ export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<
     }
   }
 
-  const dedupFunc = (options.dedupFunc ?? DEFAULT_YAKE_OPTIONS.dedupFunc).toLowerCase();
+  const requested = options.dedupFunc ?? DEFAULT_YAKE_OPTIONS.dedupFunc;
+  const dedupFunc = typeof requested === "string" ? requested.toLowerCase() : "";
   if (!isDedupFunctionName(dedupFunc)) {
     return {
       ok: false,
@@ -85,9 +86,12 @@ export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<
 
   const features = options.features ?? DEFAULT_YAKE_OPTIONS.features;
   if (features != null) {
-    const invalidFeature = features.find((feature) => !isFeatureName(feature));
-    if (invalidFeature != null) {
-      return { ok: false, error: { message: `Unknown feature "${invalidFeature}"; expected one of "wrel", "wfreq", "wspread", "wcase", "wpos", "KPF".` } };
+    if (!Array.isArray(features)) {
+      return { ok: false, error: { message: "features must be an array of feature names or null." } };
+    }
+    const invalidIndex = features.findIndex((feature) => !isFeatureName(feature));
+    if (invalidIndex !== -1) {
+      return { ok: false, error: { message: `Unknown feature "${String(features[invalidIndex])}"; expected one of "wrel", "wfreq", "wspread", "wcase", "wpos", "KPF".` } };
     }
   }
 
@@ -100,7 +104,7 @@ export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<
       dedupFunc,
       windowSize,
       top,
-      features,
+      features: features?.slice() ?? null,
     },
   };
 }
@@ -111,8 +115,8 @@ function isDedupFunctionName(value: string): value is DedupFunctionName {
 
 function firstPositiveIntegerError(values: Readonly<Record<"n" | "top" | "windowSize", number>>): string | null {
   for (const [key, value] of Object.entries(values)) {
-    if (!Number.isInteger(value) || value < 1) {
-      return `${key} must be a positive integer, got ${String(value)}.`;
+    if (!Number.isSafeInteger(value) || value < 1) {
+      return `${key} must be a positive integer within the safe range, got ${String(value)}.`;
     }
   }
 

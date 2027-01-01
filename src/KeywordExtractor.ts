@@ -152,23 +152,36 @@ export class KeywordExtractor {
 
     const candidates = [...core.candidates.values()]
       .filter((candidate) => candidate.isValid())
-      .sort((left, right) => compareCandidates(left, right));
+      .sort(compareCandidates);
+
+    // Filters and scorers see the full ranked list as before. Otherwise the
+    // result records and sentence ID copies are needed only for the winners.
+    if (this.candidateFilter == null && this.keywordScorer == null) {
+      return this.select(candidates, (candidate) => candidate.uniqueKw).map(toKeywordResult);
+    }
 
     const candidateDetails = candidates
       .map((candidate) => toKeywordResult(candidate))
       .filter((candidate) => this.candidateFilter?.(candidate) ?? true);
     const scoredCandidateDetails = this.keywordScorer == null ? candidateDetails : this.keywordScorer(candidateDetails);
 
+    if (scoredCandidateDetails.some((candidate) => !Number.isFinite(candidate.score))) {
+      throw new RangeError("candidateFilter and keywordScorer must preserve finite scores");
+    }
+    return this.select(scoredCandidateDetails, (candidate) => candidate.normalizedKeyword);
+  }
+
+  private select<T>(candidates: T[], key: (candidate: T) => string): T[] {
     if (this.config.dedupLim >= 1) {
-      return scoredCandidateDetails.slice(0, this.config.top);
+      return candidates.slice(0, this.config.top);
     }
 
-    const resultSet: KeywordResult[] = [];
-    for (const candidate of scoredCandidateDetails) {
+    const resultSet: T[] = [];
+    for (const candidate of candidates) {
       let shouldAdd = true;
 
       for (const selected of resultSet) {
-        if (this.dedupFunction(candidate.normalizedKeyword, selected.normalizedKeyword) > this.config.dedupLim) {
+        if (this.dedupFunction(key(candidate), key(selected)) > this.config.dedupLim) {
           shouldAdd = false;
           break;
         }
@@ -238,7 +251,14 @@ export function createKeywordExtractor(options: KeywordExtractorOptions = {}): K
 export { Levenshtein };
 
 function getStrategyFunction(strategy: SimilarityStrategy | DedupFunction): DedupFunction {
-  return typeof strategy === "function" ? strategy : strategy.compare.bind(strategy);
+  const compare = typeof strategy === "function" ? strategy : strategy.compare.bind(strategy);
+  return (left, right) => {
+    const score = compare(left, right);
+    if (!Number.isFinite(score)) {
+      throw new RangeError("dedupStrategy must return a finite similarity score");
+    }
+    return score;
+  };
 }
 
 function composeTextProcessor(
@@ -271,56 +291,18 @@ function getKeywordScorer(strategy: KeywordScorer | ((candidates: KeywordResult[
 }
 
 function toKeywordResult(candidate: ComposedWord): KeywordResult {
-  const sentenceIds = [...new Set(candidate.terms.flatMap((term) => [...term.occurs.keys()]))].sort((left, right) => left - right);
-  const occurrences = candidate.tf;
-
   return {
     keyword: candidate.kw,
     normalizedKeyword: candidate.uniqueKw,
     score: candidate.h,
     ngramSize: candidate.size,
-    occurrences,
-    sentenceIds,
+    occurrences: candidate.tf,
+    sentenceIds: candidate.sentenceIds.slice(),
   };
 }
 
-interface ComparableCandidate {
-  readonly uniqueKw: string;
-  readonly size: number;
-  readonly h: number;
-  readonly order: number;
-}
-
 /** @internal */
-export function compareCandidates(left: ComparableCandidate, right: ComparableCandidate): number {
-  const scoreDelta = left.h - right.h;
-  if (Math.abs(scoreDelta) > 1e-15) {
-    return scoreDelta;
-  }
-
-  if (isSlidingNgramTie(left, right)) {
-    return right.order - left.order;
-  }
-
-  return left.order - right.order;
-}
-
-/** @internal */
-export function isSlidingNgramTie(left: ComparableCandidate, right: ComparableCandidate): boolean {
-  if (left.size !== right.size || left.size < 3) {
-    return false;
-  }
-
-  const leftWords = left.uniqueKw.split(" ");
-  const rightWords = right.uniqueKw.split(" ");
-  if (leftWords.length !== rightWords.length || leftWords.length < 3) {
-    return false;
-  }
-
-  const leftTail = leftWords.slice(1).join(" ");
-  const rightHead = rightWords.slice(0, -1).join(" ");
-  const rightTail = rightWords.slice(1).join(" ");
-  const leftHead = leftWords.slice(0, -1).join(" ");
-
-  return leftTail === rightHead || rightTail === leftHead;
+export function compareCandidates(left: Pick<ComposedWord, "h" | "order">, right: Pick<ComposedWord, "h" | "order">): number {
+  // Pairwise tolerances and overlap-based reversals can form comparison cycles.
+  return left.h - right.h || left.order - right.order;
 }

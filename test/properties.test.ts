@@ -1,212 +1,113 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { extractKeywordDetails, extractYakeKeywords, jaroSimilarity, levenshteinSimilarity, sequenceSimilarity } from "../src/index.js";
+import {
+  createSimilarityCache, extractKeywordDetails, extractYakeKeywords, jaroSimilarity,
+  levenshteinSimilarity, sequenceSimilarity, type KeywordResult,
+} from "../src/index.js";
+
+// Real, repeated words exercise aggregation, unlike unconstrained short strings
+// which often produce no candidates. The generator itself supplies the oracle.
+const word = fc.constantFrom("data", "Data", "model", "models", "science", "Café", "машина", "系统数据", "alpha", "beta");
+const sentences = fc.array(fc.array(word, { minLength: 3, maxLength: 9 }), { minLength: 2, maxLength: 5 });
+const textOf = (parts: string[][]) => parts.map((sentence) => sentence.join(" ")).join(". ");
+
+function occurrences(parts: string[][], n: number) {
+  const expected = new Map<string, Omit<KeywordResult, "score" | "normalizedKeyword">>();
+  for (const [id, sentence] of parts.entries()) {
+    for (let start = 0; start < sentence.length; start++) {
+      for (let size = 1; size <= n && start + size <= sentence.length; size++) {
+        const keyword = sentence.slice(start, start + size).join(" ");
+        const key = keyword.toLowerCase();
+        const item = expected.get(key) ?? { keyword, ngramSize: size, occurrences: 0, sentenceIds: [] as number[] };
+        item.occurrences++;
+        if (!item.sentenceIds.includes(id)) item.sentenceIds.push(id);
+        expected.set(key, item);
+      }
+    }
+  }
+  return expected;
+}
 
 describe("property-based invariants", () => {
-  it("never exceeds requested top-k and remains sorted", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 0, maxLength: 400 }),
-        fc.integer({ min: 1, max: 10 }),
-        fc.integer({ min: 1, max: 3 }),
-        (text, topK, maxNgram) => {
-          const result = extractYakeKeywords(text, topK, maxNgram);
-
-          expect(result.length).toBeLessThanOrEqual(topK);
-
-          for (let index = 1; index < result.length; index += 1) {
-            expect(result[index]!.score).toBeGreaterThanOrEqual(result[index - 1]!.score);
-          }
-        },
-      ),
-      { numRuns: 100 },
-    );
+  it("recovers every full n-gram, its first surface form, frequency and precise sentence locations", () => {
+    fc.assert(fc.property(sentences, fc.integer({ min: 1, max: 5 }), (parts, n) => {
+      const expected = occurrences(parts, n);
+      const details = extractKeywordDetails(textOf(parts), { n, top: expected.size + 1, dedupLim: 1, stopwords: [] });
+      expect(details).toHaveLength(expected.size);
+      for (const { normalizedKeyword, score, ...metadata } of details) {
+        expect(metadata).toEqual(expected.get(normalizedKeyword));
+        expected.delete(normalizedKeyword);
+        expect(Number.isFinite(score) && score > 0).toBe(true);
+      }
+      expect(expected.size).toBe(0);
+    }));
   });
 
-  it("is deterministic and returns unique trimmed keywords", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 0, maxLength: 400 }),
-        fc.integer({ min: 1, max: 10 }),
-        fc.integer({ min: 1, max: 3 }),
-        (text, topK, maxNgram) => {
-          const first = extractYakeKeywords(text, topK, maxNgram);
-          const second = extractYakeKeywords(text, topK, maxNgram);
+  it("returns the greedy survivors in rank order, with a strict threshold and top applied last", () => {
+    const measures = { seqm: sequenceSimilarity, jaro: jaroSimilarity, levs: levenshteinSimilarity };
+    fc.assert(fc.property(
+      sentences, fc.integer({ min: 1, max: 12 }),
+      fc.constantFrom("seqm" as const, "jaro" as const, "levs" as const), fc.constantFrom<number | "exact">(0, 0.5, 0.9, 1, "exact"),
+      (parts, top, dedupFunc, limit) => {
+        const text = textOf([["model", "models", "modern"], ...parts]);
+        const raw = extractKeywordDetails(text, { stopwords: [], dedupLim: 1, top: 200 });
+        expect(raw.length).toBeGreaterThan(2);
+        expect(new Set(raw.map((item) => item.normalizedKeyword)).size).toBe(raw.length);
+        for (let i = 1; i < raw.length; i++) expect(raw[i]!.score).toBeGreaterThanOrEqual(raw[i - 1]!.score);
 
-          expect(second).toEqual(first);
-
-          const keywords = first.map((item) => item.keyword);
-          expect(new Set(keywords).size).toBe(keywords.length);
-
-          for (const keyword of keywords) {
-            expect(keyword).toBe(keyword.trim());
-            expect(keyword.length).toBeGreaterThan(0);
-          }
-        },
-      ),
-      { numRuns: 100 },
-    );
+        const cache = createSimilarityCache();
+        const measure = (a: KeywordResult, b: KeywordResult) =>
+          measures[dedupFunc](a.normalizedKeyword, b.normalizedKeyword, cache);
+        const dedupLim = limit === "exact" ? measure(raw[0]!, raw[1]!) : limit;
+        const expected: KeywordResult[] = [];
+        for (const candidate of raw) {
+          if (expected.every((winner) => measure(candidate, winner) <= dedupLim)) expected.push(candidate);
+          if (expected.length === top) break;
+        }
+        const result = extractKeywordDetails(text, { dedupFunc, dedupLim, stopwords: [], top });
+        expect(result).toEqual(expected);
+      },
+    ));
   });
 
-  it("returns finite positive scores and valid sentence metadata", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 0, maxLength: 400 }),
-        fc.integer({ min: 1, max: 10 }),
-        fc.integer({ min: 1, max: 3 }),
-        (text, topK, maxNgram) => {
-          const details = extractKeywordDetails(text, { top: topK, n: maxNgram, language: "en" });
-
-          expect(details.length).toBeLessThanOrEqual(topK);
-          for (const detail of details) {
-            expect(detail.keyword.length).toBeGreaterThan(0);
-            expect(detail.normalizedKeyword.length).toBeGreaterThan(0);
-            expect(Number.isFinite(detail.score)).toBe(true);
-            expect(detail.score).toBeGreaterThan(0);
-            expect(detail.ngramSize).toBeGreaterThanOrEqual(1);
-            if (detail.sentenceIds != null) {
-              expect([...detail.sentenceIds].sort((left, right) => left - right)).toEqual(detail.sentenceIds);
-            }
-          }
-        },
-      ),
-      { numRuns: 100 },
-    );
+  it("keeps Bobbin keywords bounded, deterministic, sorted and unique on nonempty documents", () => {
+    fc.assert(fc.property(sentences, fc.integer({ min: 1, max: 10 }), fc.integer({ min: 1, max: 4 }),
+      (parts, top, n) => {
+        const text = textOf(parts);
+        const result = extractYakeKeywords(text, top, n);
+        expect(extractYakeKeywords(text, top, n)).toEqual(result);
+        expect(result.length).toBeGreaterThan(0);
+        expect(result.length).toBeLessThanOrEqual(top);
+        expect(new Set(result.map((item) => item.keyword)).size).toBe(result.length);
+        for (const [i, { keyword, score }] of result.entries()) {
+          expect(keyword).toBe(keyword.trim().toLowerCase());
+          expect(keyword.split(" ").length).toBeLessThanOrEqual(n);
+          expect(score).toBeGreaterThanOrEqual(result[i - 1]?.score ?? 0);
+        }
+      }));
   });
 
-  it("keyword surface form is always a substring of the source text (case-insensitive)", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 0, maxLength: 400 }),
-        fc.integer({ min: 1, max: 10 }),
-        fc.integer({ min: 1, max: 3 }),
-        (text, topK, maxNgram) => {
-          const details = extractKeywordDetails(text, { language: "en", top: topK, n: maxNgram });
-          const sourceLower = text.toLowerCase();
-          for (const detail of details) {
-            // At least one token of the multi-word keyword must appear in the source.
-            // (We do not assert the whole phrase is contiguous because tokenization
-            // collapses whitespace and contractions.)
-            const firstToken = detail.normalizedKeyword.split(/\s+/u, 1)[0]!;
-            if (firstToken.length > 0) {
-              expect(sourceLower).toContain(firstToken);
-            }
-          }
-        },
-      ),
-      { numRuns: 100 },
-    );
-  });
+  const fragment = fc.constantFrom("hello world", "emoji 🙂 🚀 ✨", "你好世界 再见世界", "مرحبا بالعالم",
+    "naive facade co operate", 'quoted "text" and ellipsis...', "line one\nline two");
+  const paragraphs = (minLength: number, maxLength: number) =>
+    fc.array(fragment, { minLength, maxLength }).map((parts) => parts.join(" "));
 
-  it("sentenceIds reference real sentence indices and never duplicate", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 0, maxLength: 400 }),
-        fc.integer({ min: 1, max: 10 }),
-        fc.integer({ min: 1, max: 3 }),
-        (text, topK, maxNgram) => {
-          const details = extractKeywordDetails(text, { language: "en", top: topK, n: maxNgram });
-          for (const detail of details) {
-            const ids = detail.sentenceIds ?? [];
-            // No duplicates.
-            expect(new Set(ids).size).toBe(ids.length);
-            // All non-negative.
-            for (const id of ids) {
-              expect(id).toBeGreaterThanOrEqual(0);
-              expect(Number.isInteger(id)).toBe(true);
-            }
-            // Occurrences are at least 1 when the candidate exists.
-            expect(detail.occurrences).toBeGreaterThanOrEqual(1);
-          }
-        },
-      ),
-      { numRuns: 100 },
-    );
-  });
-
-  it("stays deterministic and finite on Unicode, emoji, CJK, and long-text inputs", () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.constantFrom(
-            "hello world",
-            "emoji 🙂 🚀 ✨",
-            "你好世界 再见世界",
-            "مرحبا بالعالم",
-            "naive facade co operate",
-            "quoted \"text\" and ellipsis...",
-            "line one\nline two",
-          ),
-          { minLength: 1, maxLength: 200 },
-        ),
-        (parts) => {
-          const text = parts.join(" ");
-          const first = extractKeywordDetails(text, { language: "en", n: 3, top: 10 });
-          const second = extractKeywordDetails(text, { language: "en", n: 3, top: 10 });
-
-          expect(second).toEqual(first);
-          for (const detail of first) {
-            expect(detail.keyword.trim()).toBe(detail.keyword);
-            expect(Number.isFinite(detail.score)).toBe(true);
-            expect(detail.score).toBeGreaterThan(0);
-          }
-        },
-      ),
-      { numRuns: 80 },
-    );
-  });
-
-  it("keeps dedup-enabled keywords unique by normalized form and top-k monotonic", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 0, maxLength: 500 }),
-        fc.integer({ min: 1, max: 3 }),
-        (text, maxNgram) => {
-          const top3 = extractKeywordDetails(text, { language: "en", n: maxNgram, top: 3, dedupLim: 0.9 });
-          const top6 = extractKeywordDetails(text, { language: "en", n: maxNgram, top: 6, dedupLim: 0.9 });
-
-          expect(top6.slice(0, top3.length)).toEqual(top3);
-          expect(new Set(top6.map((item) => item.normalizedKeyword)).size).toBe(top6.length);
-        },
-      ),
-      { numRuns: 100 },
-    );
-  });
-
-  it("keeps dedup-disabled output as a prefix when increasing top-k", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 0, maxLength: 500 }),
-        fc.integer({ min: 1, max: 3 }),
-        (text, maxNgram) => {
-          const top4 = extractKeywordDetails(text, { language: "en", n: maxNgram, top: 4, dedupLim: 1 });
-          const top8 = extractKeywordDetails(text, { language: "en", n: maxNgram, top: 8, dedupLim: 1 });
-
-          expect(top8.slice(0, top4.length)).toEqual(top4);
-        },
-      ),
-      { numRuns: 100 },
-    );
-  });
-
-  it("keeps similarity helpers symmetric and bounded", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 0, maxLength: 80 }),
-        fc.string({ minLength: 0, maxLength: 80 }),
-        (left, right) => {
-          for (const similarity of [sequenceSimilarity, levenshteinSimilarity, jaroSimilarity]) {
-            const forward = similarity(left, right);
-            const backward = similarity(right, left);
-
-            expect(forward).toBeGreaterThanOrEqual(0);
-            expect(forward).toBeLessThanOrEqual(1);
-            expect(Math.abs(forward - backward)).toBeLessThanOrEqual(1e-12);
-          }
-        },
-      ),
-      { numRuns: 100 },
-    );
+  // Give each input family its own budget, including genuinely long documents.
+  it.each([
+    { name: "arbitrary Unicode", text: fc.string({ unit: "binary", maxLength: 500 }), numRuns: 40 },
+    { name: "mixed scripts", text: paragraphs(10, 59), numRuns: 20 },
+    { name: "long mixed scripts", text: paragraphs(60, 120), numRuns: 20 },
+  ])("stays deterministic and finite on $name", ({ text, numRuns }) => {
+    fc.assert(fc.property(text, (input) => {
+      const details = extractKeywordDetails(input);
+      expect(extractKeywordDetails(input)).toEqual(details);
+      for (const item of details) {
+        expect(item.keyword).toBe(item.keyword.trim());
+        expect(item.keyword.length).toBeGreaterThan(0);
+        expect(Number.isFinite(item.score)).toBe(true);
+        expect(item.score).toBeGreaterThan(0);
+      }
+    }), { numRuns });
   });
 });

@@ -17,9 +17,10 @@ describe("seqm parity examples", () => {
     expect(extractor.seqm("cooperative context aware", "context aware")).toBeCloseTo(0.6666666666666666, 14);
   });
 
-  it.skipIf(!hasPythonReference)("matches upstream seqm on randomized candidate pairs", () => {
+  it.skipIf(!hasPythonReference)("compares seqm, levs and Jaro with upstream on candidate pairs", () => {
     const extractor = createKeywordExtractor({ dedupFunc: "seqm" });
     const pairs = buildSeqmPairs();
+    const methods = ["seqm", "levs", "jaro"] as const;
     const script = [
       "import json, os, sys",
       "sys.path.insert(0, os.environ.get('YAKET_PYTHONPATH', '/tmp/yake'))",
@@ -27,7 +28,8 @@ describe("seqm parity examples", () => {
       "pairs = json.loads(os.environ['YAKET_SEQM_PAIRS'])",
       "extractor = yake.KeywordExtractor(dedup_func='seqm')",
       "for left, right in pairs:",
-      "    print(json.dumps(extractor.seqm(left, right)))",
+      "    for method in (extractor.seqm, extractor.levs, extractor.jaro):",
+      "        print(json.dumps(method(left, right)))",
     ].join("\n");
 
     const execution = spawnSync("python3", ["-c", script], {
@@ -41,15 +43,27 @@ describe("seqm parity examples", () => {
     });
 
     if (execution.status !== 0) {
-      throw new Error(execution.stderr || "Python seqm parity run failed");
+      throw new Error(execution.stderr || "Python similarity parity run failed");
     }
 
     const pythonScores = execution.stdout.trim().split("\n").filter(Boolean).map((line) => parsePythonNumber(line));
-    expect(pythonScores).toHaveLength(pairs.length);
+    expect(pythonScores).toHaveLength(pairs.length * methods.length);
 
-    for (let index = 0; index < pairs.length; index += 1) {
-      const [left, right] = pairs[index]!;
-      expect(extractor.seqm(left, right)).toBeCloseTo(pythonScores[index]!, 14);
+    let index = 0;
+    for (const [left, right] of pairs) {
+      const lengths = [[...left].length, [...right].length];
+      for (const method of methods) {
+        const actual = extractor[method](left, right);
+        const expected = pythonScores[index++]!;
+        // Python shortcuts very different lengths to zero. Yaket keeps the
+        // exact distance, tested against a full matrix in similarity-unicode.
+        if (method === "levs" && Math.min(...lengths) / Math.max(...lengths) < 0.3) {
+          expect(expected).toBe(0);
+          expect(actual).toBeLessThan(0.3);
+        } else {
+          expect(actual, `${method}(${left}, ${right})`).toBeCloseTo(expected, 14);
+        }
+      }
     }
   });
 });
@@ -61,6 +75,10 @@ function buildSeqmPairs(): Array<[string, string]> {
     ["vertical ai", "enterprise ai"],
     ["你好……再见", "你好世界"],
     ["emoji 🙂 launcher", "emoji launcher"],
+    ["🙂", "a"],
+    ["a🙂", "a🚀"],
+    ["𐐀𐐁", "𐐀𐐂"],
+    ["abcxxx", "bcaxxx"],
   ];
   const fragments = [
     "agent", "agents", "swarm", "swarms", "platform", "platforms", "cloud", "google", "kaggle",

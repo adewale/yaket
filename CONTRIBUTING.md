@@ -33,7 +33,8 @@ npm run bundle-size              # writes docs/benchmarks/bundle-size.md
 ```
 
 The Python-gated tests (`test/python-parity.test.ts`,
-`test/differential-fuzz.test.ts`, `test/seqm-parity.test.ts`) auto-skip
+`test/differential-fuzz.test.ts`, `test/seqm-parity.test.ts`,
+`test/multilingual-parity.test.ts`) auto-skip
 when no upstream YAKE checkout is available. To run them the way CI does:
 
 ```bash
@@ -48,6 +49,13 @@ skipping. A new test that needs the reference must import
 `test/python-parity-lane.test.ts` enforces both. The benchmark script falls
 back to "Python YAKE comparison unavailable" rather than failing when the
 subprocess cannot import the module.
+
+For scoring, cache, stream or release state changes, run `npm run test:models`.
+This separate command uses Bash and the pinned Everystate CLI. See the
+[model scope and trace instructions](verification/README.md). For new
+properties, choose generators that exercise the behavior and check the result
+against an independent expectation. Retain a minimized regression case for
+each confirmed bug.
 
 ## Contribution Guidelines
 

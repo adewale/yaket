@@ -1,12 +1,10 @@
-import { spawnSync } from "node:child_process";
-
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { KeywordExtractor } from "../src/index.js";
 import { referenceCases } from "./fixtures/reference.js";
-import { parseNamedPythonKeywordResult } from "./helpers/python-output.js";
-import { hasPythonReference, pythonPath, pythonReferenceSha } from "./helpers/python-reference.js";
+import { benchmarkPython } from "../scripts/python-yake.js";
+import { hasPythonReference, pythonReferenceSha } from "./helpers/python-reference.js";
 
 const differentialBaseFixtures = referenceCases.filter(
   (fixture) => fixture.options.language === "en" && fixture.name !== "english-special-characters",
@@ -19,10 +17,10 @@ describe.skipIf(!hasPythonReference)("differential fuzzing against Python YAKE",
 
   it("matches Python YAKE on generated, shrinkable text perturbations", () => {
     fc.assert(
-      fc.property(generatedSampleArbitrary, (sample) => {
-        expectMatchesPython([sample]);
+      fc.property(fc.array(generatedSampleArbitrary, { minLength: 4, maxLength: 8 }), (samples) => {
+        expectMatchesPython(samples);
       }),
-      { numRuns: 25 },
+      { numRuns: 10 },
     );
   }, 30_000);
 });
@@ -69,63 +67,19 @@ const generatedSampleArbitrary = fc
 type DifferentialSample = ReturnType<typeof buildMutatedSamples>[number];
 
 function expectMatchesPython(samples: DifferentialSample[]): void {
-  const script = [
-    "import json, os, yake",
-    "samples = json.loads(os.environ['YAKET_MUTATED_SAMPLES'])",
-    "for sample in samples:",
-    "    result = yake.KeywordExtractor(**sample['options']).extract_keywords(sample['text'])",
-    "    print(json.dumps({'name': sample['name'], 'result': result}, ensure_ascii=False))",
-  ].join("\n");
+  const reference = benchmarkPython(samples.map(({ text, options }) => ({ text, ...options })));
 
-  const execution = spawnSync("python3", ["-c", script], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      PYTHONPATH: pythonPath,
-      YAKET_MUTATED_SAMPLES: JSON.stringify(samples.map((sample) => ({
-        name: sample.name,
-        text: sample.text,
-        // Python YAKE's keyword arguments use snake_case, so we translate
-        // the Yaket camelCase options here. Yaket itself only accepts the
-        // canonical names.
-        options: {
-          lan: sample.options.language ?? "en",
-          n: sample.options.n ?? 3,
-          top: sample.options.top ?? 10,
-          dedup_lim: sample.options.dedupLim ?? 0.9,
-          dedup_func: sample.options.dedupFunc ?? "seqm",
-          window_size: sample.options.windowSize ?? 1,
-        },
-      }))),
-    },
-    encoding: "utf8",
-    maxBuffer: 20 * 1024 * 1024,
-  });
-
-  if (execution.status !== 0) {
-    throw new Error(
-      `Python differential fuzz run failed (YAKE ${pythonReferenceSha}): ${execution.stderr}`,
-    );
-  }
-
-  const pythonResults = new Map<string, Array<[string, number]>>();
-  for (const line of execution.stdout.trim().split("\n").filter(Boolean)) {
-    const parsed = parseNamedPythonKeywordResult(line);
-    pythonResults.set(parsed.name, parsed.result);
-  }
-
-  for (const sample of samples) {
+  for (const [i, sample] of samples.entries()) {
     const actual = new KeywordExtractor(sample.options).extractKeywords(sample.text).map(([keyword, score]) => [keyword.toLowerCase(), score] as const);
-    const python = pythonResults.get(sample.name);
+    const python = reference[i]!.keywords;
+    expect(python.length, sample.name).toBeGreaterThan(0);
+    expect(actual).toHaveLength(python.length);
 
-    expect(python, `missing python result for ${sample.name}`).toBeDefined();
-    expect(actual).toHaveLength(python!.length);
-
-    for (let index = 0; index < python!.length; index += 1) {
-      expect(actual[index]![0]).toBe(python![index]![0].toLowerCase());
+    for (let index = 0; index < python.length; index += 1) {
+      expect(actual[index]![0]).toBe(python[index]![0].toLowerCase());
       expect(
-        Math.abs(actual[index]![1] - python![index]![1]),
-        `score mismatch for ${sample.name}/${actual[index]![0]} against YAKE ${pythonReferenceSha}: Yaket=${actual[index]![1]}, Python=${python![index]![1]}`,
+        Math.abs(actual[index]![1] - python[index]![1]),
+        `score mismatch for ${sample.name}/${actual[index]![0]} against YAKE ${pythonReferenceSha}: Yaket=${actual[index]![1]}, Python=${python[index]![1]}`,
       ).toBeLessThanOrEqual(1e-12);
     }
   }

@@ -4,10 +4,21 @@
 export class DirectedGraph {
   private readonly outgoing = new Map<number, Map<number, number>>();
   private readonly incoming = new Map<number, Map<number, number>>();
+  private version = 0;
+
+  /** Changes to the graph and its term counts invalidate derived scores. */
+  get revision(): number {
+    return this.version;
+  }
+
+  recordOccurrence(): void {
+    this.version += 1;
+  }
 
   addNode(id: number): void {
     if (!this.outgoing.has(id)) {
       this.outgoing.set(id, new Map());
+      this.version += 1;
     }
 
     if (!this.incoming.has(id)) {
@@ -29,6 +40,7 @@ export class DirectedGraph {
 
     outgoingEdges.set(target, nextWeight);
     incomingEdges.set(source, nextWeight);
+    this.version += 1;
   }
 
   getWeight(source: number, target: number): number {
@@ -44,10 +56,21 @@ export class DirectedGraph {
   }
 
   outWeightSum(id: number): number {
-    return [...(this.outgoing.get(id)?.values() ?? [])].reduce((sum, value) => sum + value, 0);
+    return weightSum(this.outgoing.get(id));
   }
 
   inWeightSum(id: number): number {
-    return [...(this.incoming.get(id)?.values() ?? [])].reduce((sum, value) => sum + value, 0);
+    return weightSum(this.incoming.get(id));
   }
+}
+
+function weightSum(edges: Map<number, number> | undefined): number {
+  if (edges == null) {
+    return 0;
+  }
+  let total = 0;
+  for (const weight of edges.values()) {
+    total += weight;
+  }
+  return total;
 }

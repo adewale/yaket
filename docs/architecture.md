@@ -233,10 +233,11 @@ The current architecture is verified through multiple test layers:
 
 - golden fixtures
 - Python parity checks (English fixtures)
-- multilingual parity checks (`test/multilingual-parity.test.ts` locking head-parity heads against upstream YAKE 0.7.x for `pt`, `de`, `es`, `it`, `fr`, `nl`, `ru`, `ar`)
-- multilingual corpus parity (`test/multilingual-corpus.test.ts` covering 21 documents across 7 languages with 168/210 head slots locked vs upstream)
+- live Python parity on the full multilingual rankings with score tolerance when stopword rules match
+- 350 pinned positions across 32 documents in nine languages, also checked without Python
 - bundle-size guardrail (`test/bundle-size.test.ts` asserts the worker-target gzipped bundle stays inside a documented edge budget and contains no Node built-ins)
-- property-based tests including PBT invariants exercised across bundled languages (no-throw on arbitrary unicode, determinism, top-bound)
+- generated n-gram, ranking, Unicode, cache, option and stream checks against explicit expectations
+- [bounded state models and trace replays](../verification/README.md)
 - canonical-only options tests asserting the 0.6 alias removal at type and runtime level
 - mutation-style fuzz tests
 - dedicated CLI coverage checks

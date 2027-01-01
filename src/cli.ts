@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 import { extractKeywords, type KeywordExtractorOptions, type KeywordScore } from "./KeywordExtractor.js";
 
@@ -115,15 +116,15 @@ export function validateCliArgs(args: CliArgs): string[] {
     errors.push("either --text-input or --input-file is required");
   }
 
-  if (args.ngramSize != null && (!Number.isInteger(args.ngramSize) || args.ngramSize <= 0)) {
+  if (args.ngramSize != null && (!Number.isSafeInteger(args.ngramSize) || args.ngramSize <= 0)) {
     errors.push("--ngram-size must be a positive integer");
   }
 
-  if (args.top != null && (!Number.isInteger(args.top) || args.top <= 0)) {
+  if (args.top != null && (!Number.isSafeInteger(args.top) || args.top <= 0)) {
     errors.push("--top must be a positive integer");
   }
 
-  if (args.windowSize != null && (!Number.isInteger(args.windowSize) || args.windowSize <= 0)) {
+  if (args.windowSize != null && (!Number.isSafeInteger(args.windowSize) || args.windowSize <= 0)) {
     errors.push("--window-size must be a positive integer");
   }
 
@@ -168,7 +169,7 @@ export function runCli(argv: string[], deps: Partial<CliDeps> = {}): number {
 
   let text: string;
   try {
-    text = args.textInput ?? runtime.readFile(args.inputFile!);
+    text = args.textInput || runtime.readFile(args.inputFile!);
   } catch (error) {
     runtime.stderr(`failed to read input file: ${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
@@ -210,7 +211,7 @@ function assignNumberArg(args: CliArgs, flag: string, next: string | undefined, 
   }
 
   const value = Number(next);
-  if (Number.isNaN(value)) {
+  if (next.trim() === "" || !Number.isFinite(value)) {
     args.parseErrors.push(`${flag} must be numeric`);
     return 1;
   }
@@ -228,6 +229,8 @@ function buildDeps(deps: Partial<CliDeps>): CliDeps {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  process.exit(runCli(process.argv.slice(2)));
+// npm's Unix bin is a symlink. Compare the resolved URL, including path escaping.
+const entry = process.argv[1];
+if (entry && existsSync(entry) && import.meta.url === pathToFileURL(realpathSync(entry)).href) {
+  process.exitCode = runCli(process.argv.slice(2));
 }

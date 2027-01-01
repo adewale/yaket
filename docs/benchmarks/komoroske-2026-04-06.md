@@ -1,19 +1,22 @@
 # Komoroske Benchmark
 
 - Source archive ID: `1xRiCqpy3LMAgEsHdX-IA23j6nUISdT5nAJmtKbk9wNA`
-- Source archive URL: https://raw.githubusercontent.com/adewale/bobbin/main/data/raw/1xRiCqpy3LMAgEsHdX-IA23j6nUISdT5nAJmtKbk9wNA.html
+- Source archive URL: https://raw.githubusercontent.com/adewale/bobbin/6eae3217c4b83cb88567c8fca1d51aae0cf03883/data/raw/1xRiCqpy3LMAgEsHdX-IA23j6nUISdT5nAJmtKbk9wNA.html
 - Episode date: `2026-04-06` (from raw heading `4/6/26`)
 - Corpus episodes used for TF-IDF: 25
 - Target episode length: 24390 characters
 
 ## Runtime
 
-| System | Duration (ms) | Heap Delta (KB) | Notes |
-|---|---:|---:|---|
-| Yaket | 63.03 | 0.00 | ok |
-| Bobbin | 102.98 | 8951.73 | ok |
-| TF-IDF | 979.07 | 8983.83 | ok |
-| Python YAKE | 233.28 | 151.96 | ok |
+Yaket and Python YAKE time a single extraction after warmup, excluding interpreter startup and IPC.
+TF-IDF also builds the corpus index. The timings are illustrative and vary between runs.
+
+| System | Duration (ms) | Notes |
+|---|---:|---|
+| Yaket | 111.53 | ok |
+| Bobbin | 144.85 | ok |
+| TF-IDF | 205.97 | ok |
+| Python YAKE | 253.70 | ok |
 
 ## Top Keywords
 
@@ -21,16 +24,16 @@
 
 | Rank | Keyword | Score |
 |---:|---|---:|
-| 1 | llms | 0.015585 |
-| 2 | human | 0.015723 |
-| 3 | things | 0.017600 |
-| 4 | api | 0.021370 |
-| 5 | loop | 0.022803 |
-| 6 | software | 0.023133 |
-| 7 | humans | 0.023584 |
-| 8 | agent | 0.026840 |
-| 9 | agent swarms | 0.029799 |
-| 10 | agents | 0.029822 |
+| 1 | llms | 0.015474 |
+| 2 | human | 0.015622 |
+| 3 | things | 0.017533 |
+| 4 | api | 0.021311 |
+| 5 | loop | 0.022730 |
+| 6 | software | 0.023045 |
+| 7 | humans | 0.023433 |
+| 8 | agent | 0.025631 |
+| 9 | agent swarms | 0.028081 |
+| 10 | agents | 0.028479 |
 
 ### Bobbin Baseline
 

@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Extraction and verification
+
+- Bound initialism scanning and delay result construction until selection
+  when no filter or reranker needs the full list. Report sentence IDs for
+  complete phrases only.
+- Sort by finite score and first occurrence. Handle empty feature sets,
+  multiple interior stopwords and wider windows. Reject nonfinite hook
+  results and keep graph-derived scores current across repeated calls.
+  These changes can affect scores and rankings.
+- Keep paragraph boundaries, handle spaced periods and Unicode digits, and
+  compare Unicode code points consistently. Refresh cache recency on hits.
+- Snapshot batch and streaming options, including one-shot stopword lists.
+  Preserve document identity across hook calls.
+- Fix CLI invocation through installed symlinks and enable coverage thresholds.
+  Add generated tests, live full-list multilingual checks, and replayable
+  Everystate models. Manual releases now publish a verified archive from an
+  isolated checkout and support [explicit recovery](docs/releasing.md).
+
 ### Changed
 
 - The `python-parity` CI job now runs every Python-gated test file

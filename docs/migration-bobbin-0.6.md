@@ -54,6 +54,10 @@ const keywords = extractYakeKeywords(text, 5, 3);
 result shape (`{ keyword, score }`). Bobbin's `topic-extractor.ts` and
 related files do not need to change if they only call this wrapper.
 
+If you cache extractors, pass `top` and `n` to the constructor. The
+configuration is readonly. Replace a cached extractor when either limit
+changes. See [the Worker validation](integrations/bobbin.md#validated-migration).
+
 ## Recipe: migrating Bobbin's current call sites
 
 ### 1. Search for the dropped names

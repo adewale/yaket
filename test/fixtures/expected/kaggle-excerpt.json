@@ -5,7 +5,7 @@
     "score": 0.022868570857866696,
     "ngramSize": 3,
     "occurrences": 1,
-    "sentenceIds": [0, 1]
+    "sentenceIds": [0]
   },
   {
     "keyword": "community Kaggle",
@@ -13,7 +13,7 @@
     "score": 0.04778970771086575,
     "ngramSize": 2,
     "occurrences": 1,
-    "sentenceIds": [0, 1]
+    "sentenceIds": [0]
   },
   {
     "keyword": "data science community",
@@ -21,7 +21,7 @@
     "score": 0.06339941399255042,
     "ngramSize": 3,
     "occurrences": 1,
-    "sentenceIds": [0, 1]
+    "sentenceIds": [0]
   },
   {
     "keyword": "Google is acquiring",
@@ -37,6 +37,6 @@
     "score": 0.07431205283498787,
     "ngramSize": 2,
     "occurrences": 1,
-    "sentenceIds": [0, 1]
+    "sentenceIds": [1]
   }
 ]
