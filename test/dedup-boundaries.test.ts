@@ -8,7 +8,7 @@ describe("dedupLim threshold behavior", () => {
   it("dedupLim=1 (>=1) keeps all candidates and skips dedup entirely", () => {
     // The boundary is `dedupLim >= 1` — at exactly 1, every candidate is kept.
     const noDedup = extractKeywords(repetitiveText, { language: "en", n: 2, top: 10, dedupLim: 1 });
-    const noDedupHigher = extractKeywords(repetitiveText, { language: "en", n: 2, top: 10, dedupLim: 1.5 });
+    const noDedupHigher = extractKeywords(repetitiveText, { language: "en", n: 2, top: 10, dedupLim: 1.5, dedupStrategy: () => { throw new Error("unexpected dedup call"); } });
     expect(noDedup).toEqual(noDedupHigher);
     // No-dedup output is exactly the candidate-sort prefix limited by top.
     expect(noDedup.length).toBeLessThanOrEqual(10);

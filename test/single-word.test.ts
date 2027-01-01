@@ -1,9 +1,24 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { DirectedGraph } from "../src/graph.js";
 import { SingleWord } from "../src/SingleWord.js";
 
 describe("SingleWord scoring state", () => {
+  it("enables casing and spread independently with their expected denominators", () => {
+    fc.assert(fc.property(fc.integer({ min: 2, max: 12 }), fc.integer({ min: 2, max: 20 }), (count, sentences) => {
+      const term = new SingleWord("alpha", 0, new DirectedGraph());
+      for (let i = 0; i < count; i++) term.addOccur("a", 0, i, i);
+      const stats = { avgTf: count, maxTf: count, stdTf: 0, numberOfSentences: sentences };
+      term.updateH(stats, ["wcase"]);
+      expect(term.wcase).toBe(count / (1 + Math.log(count)));
+      expect(term.h).toBeCloseTo((1 + Math.log(count)) / count, 12);
+      term.updateH(stats, ["wspread"]);
+      expect(term.wspread).toBe(1 / sentences);
+      expect(term.h).toBeCloseTo(sentences, 12);
+    }));
+  });
+
   it("clears disabled features when rescoring an existing term", () => {
     const graph = new DirectedGraph();
     graph.incrementEdge(0, 1);

@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { ComposedWord } from "../src/ComposedWord.js";
@@ -14,6 +15,26 @@ function term(unique: string, id: number, graph: DirectedGraph, h: number, tf: n
 }
 
 describe("ComposedWord", () => {
+  it("uses phrase frequency only for KPF and term frequency for virtual phrases", () => {
+    fc.assert(fc.property(fc.integer({ min: 2, max: 20 }), (count) => {
+      const graph = new DirectedGraph();
+      const a = term("alpha", 1, graph, 1, count * 2);
+      const b = term("beta", 2, graph, 1, count * 4);
+      const candidate = new ComposedWord([["p", "Alpha", a], ["n", "Beta", b]]);
+      expect(candidate.uniqueKw).toBe("alpha beta");
+      expect([...candidate.tags]).toEqual(["pn"]);
+      expect(candidate.computeH()).toBe(1 / (9 * count));
+      candidate.tf = count;
+      expect(candidate.computeH([])).toBe(1 / 3);
+      expect(candidate.computeH(["KPF"])).toBe(1 / (3 * count));
+    }));
+  });
+
+  it("rejects direct construction without an indexed term", () => {
+    expect(() => new ComposedWord([])).toThrow(/at least one candidate term/);
+    expect(() => new ComposedWord([["p", "Missing", null]])).toThrow(/at least one candidate term/);
+  });
+
   it("bounds each conditional probability when a window contains repeated neighbors", () => {
     const graph = new DirectedGraph();
     const alpha = term("alpha", 1, graph, 2, 1);

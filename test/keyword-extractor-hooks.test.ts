@@ -64,7 +64,7 @@ describe("KeywordExtractor hook boundaries", () => {
 
   it("rejects a non-finite reranking score before it can serialize as null", () => {
     const extractor = new KeywordExtractor({
-      keywordScorer: (items) => items.map((item) => ({ ...item, score: NaN })),
+      keywordScorer: (items) => items.map((item, i) => i === 1 ? { ...item, score: NaN } : item),
     });
     expect(() => extractor.extractKeywords("alpha beta")).toThrow(/keywordScorer.*finite/);
   });

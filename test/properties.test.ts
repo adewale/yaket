@@ -88,13 +88,17 @@ describe("property-based invariants", () => {
       }));
   });
 
-  it("stays deterministic and finite on arbitrary Unicode, emoji, CJK and long inputs", () => {
-    const text = fc.oneof(
-      fc.string({ unit: "binary", maxLength: 500 }),
-      fc.array(fc.constantFrom("hello world", "emoji 🙂 🚀 ✨", "你好世界 再见世界", "مرحبا بالعالم",
-        "naive facade co operate", 'quoted "text" and ellipsis...', "line one\nline two"),
-      { minLength: 10, maxLength: 120 }).map((parts) => parts.join(" ")),
-    );
+  const fragment = fc.constantFrom("hello world", "emoji 🙂 🚀 ✨", "你好世界 再见世界", "مرحبا بالعالم",
+    "naive facade co operate", 'quoted "text" and ellipsis...', "line one\nline two");
+  const paragraphs = (minLength: number, maxLength: number) =>
+    fc.array(fragment, { minLength, maxLength }).map((parts) => parts.join(" "));
+
+  // Give each input family its own budget, including genuinely long documents.
+  it.each([
+    { name: "arbitrary Unicode", text: fc.string({ unit: "binary", maxLength: 500 }), numRuns: 40 },
+    { name: "mixed scripts", text: paragraphs(10, 59), numRuns: 20 },
+    { name: "long mixed scripts", text: paragraphs(60, 120), numRuns: 20 },
+  ])("stays deterministic and finite on $name", ({ text, numRuns }) => {
     fc.assert(fc.property(text, (input) => {
       const details = extractKeywordDetails(input);
       expect(extractKeywordDetails(input)).toEqual(details);
@@ -104,6 +108,6 @@ describe("property-based invariants", () => {
         expect(Number.isFinite(item.score)).toBe(true);
         expect(item.score).toBeGreaterThan(0);
       }
-    }), { numRuns: 80 });
+    }), { numRuns });
   });
 });
