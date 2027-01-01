@@ -1,20 +1,24 @@
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
-// Run the dynamic import before static imports can abort collection or
-// exhaust Stryker's timeout. Keep Vitest's normal order for the other files.
-class EntryPointFirst extends BaseSequencer {
+// Catch import failures before collection aborts, then check small Jaro
+// examples before a larger input can make a broken mutant time out.
+function priority(file: TestSpecification): number {
+  if (file.moduleId.endsWith("/module-load.test.ts")) return 0;
+  if (file.moduleId.endsWith("/jaro.test.ts")) return 1;
+  return 2;
+}
+
+class RegressionChecksFirst extends BaseSequencer {
   override async sort(files: TestSpecification[]) {
     const sorted = await super.sort(files);
-    const index = sorted.findIndex((file) => file.moduleId.endsWith("/module-load.test.ts"));
-    if (index > 0) sorted.unshift(...sorted.splice(index, 1));
-    return sorted;
+    return sorted.sort((a, b) => priority(a) - priority(b));
   }
 }
 
 export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
-    sequence: { sequencer: EntryPointFirst },
+    sequence: { sequencer: RegressionChecksFirst },
   },
 });

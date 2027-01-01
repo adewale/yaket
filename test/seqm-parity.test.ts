@@ -70,6 +70,8 @@ describe("seqm parity examples", () => {
 
 function buildSeqmPairs(): Array<[string, string]> {
   const seedPairs: Array<[string, string]> = [
+    ["a", "b"],
+    ["axbc", "aybc"],
     ["jeremie miller", "miller"],
     ["google cloud platform", "cloud platform"],
     ["vertical ai", "enterprise ai"],

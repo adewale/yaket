@@ -65,3 +65,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:mutation
+      - name: Report direct kills separately from timeouts
+        if: ${{ success() || (failure() && hashFiles('reports/mutation/mutation.json') != '') }}
+        run: npm run mutation:summary
