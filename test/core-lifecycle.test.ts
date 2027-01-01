@@ -140,13 +140,19 @@ describe("DataCore scoring lifecycle", () => {
     expect(detached.sentenceIds).toEqual([]);
   });
 
-  it("keeps sorted distinct sentence IDs even for replayed mentions", () => {
-    fc.assert(fc.property(fc.array(fc.integer({ min: 0, max: 10 })), (ids) => {
-      const core = new DataCore("Alpha. Alpha.", new Set());
-      for (const id of ids) core.addOrUpdateComposedWord(core.buildCandidate("alpha"), id);
-      const candidate = core.candidates.get("alpha")!;
-      expect(candidate.tf).toBe(2 + ids.length);
-      expect(candidate.sentenceIds).toEqual([...new Set([0, 1, ...ids])].sort((a, b) => a - b));
-    }));
+  it("keeps sorted distinct sentence IDs even across reads and out-of-order replay", () => {
+    const id = fc.integer({ min: 0, max: 10 });
+    fc.assert(fc.property(fc.uniqueArray(id, { minLength: 2, maxLength: 2 }), fc.array(id), fc.boolean(),
+      (firstTwo, rest, readEmpty) => {
+        const core = new DataCore("Alpha. Alpha.", new Set());
+        const candidate = core.buildCandidate("alpha alpha");
+        if (readEmpty) expect(candidate.sentenceIds).toEqual([]);
+        // Exercise the inline and array representations with a guaranteed
+        // earlier second ID. Then replay arbitrary mentions, including duplicates.
+        const ids = [...firstTwo].sort((a, b) => b - a).concat(rest);
+        for (const value of ids) core.addOrUpdateComposedWord(candidate, value);
+        expect(candidate.tf).toBe(ids.length);
+        expect(candidate.sentenceIds).toEqual([...new Set(ids)].sort((a, b) => a - b));
+      }));
   });
 });
