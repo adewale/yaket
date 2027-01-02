@@ -84,6 +84,13 @@ describe("parseYakeOptions", () => {
     }));
   });
 
+  it("keeps improvements off by default and rejects values that are not boolean", () => {
+    expect(parseYakeOptions({})).toMatchObject({ ok: true, value: { improvements: false } });
+    expect(parseYakeOptions({ improvements: true })).toMatchObject({ ok: true, value: { improvements: true } });
+    const parsed = parseYakeOptions({ improvements: "false" as unknown as boolean });
+    expect(parsed).toMatchObject({ ok: false, error: { message: expect.stringMatching(/improvements/) as string } });
+  });
+
   it("rejects invalid dedupLim values at the config boundary while keeping >=1 as the no-dedup mode", () => {
     for (const dedupLim of [-0.1, NaN, Infinity]) {
       const parsed = parseYakeOptions({ dedupLim });

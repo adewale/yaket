@@ -84,6 +84,7 @@ type YakeOptions = {
   dedupFunc?: string;
   windowSize?: number;
   features?: readonly FeatureName[] | null;
+  improvements?: boolean;
   stopwords?: Iterable<string>;
   textProcessor?: TextProcessor;
   sentenceSplitter?: SentenceSplitter;
@@ -110,6 +111,7 @@ Most commonly used fields:
 | `dedupFunc` | exactly `seqm`, `levs`, or `jaro` | `seqm` |
 | `dedupLim` | dedup similarity threshold | `0.9` |
 | `windowSize` | co-occurrence window size | `1` |
+| `improvements` | fix [known mistakes of Python YAKE](improvements.md) | `false` |
 | `sentenceSplitter` | override only the sentence splitter | bundled |
 | `tokenizer` | override only the tokenizer | bundled |
 | `similarityCache` | isolated cache for `seqm`, `levs`, and `jaro` memoization | shared module-level default |
@@ -154,7 +156,9 @@ wins. The hook contexts (`beforeExtractText`, `afterExtractKeywords`)
 report exactly the language the underlying extractor used.
 
 The default text preparation separates title and body with a paragraph
-break. A batch consumes its input once, processing each item before asking
+break. Like Python, extraction ignores that break, so a keyword can combine
+the end of the title with the start of the body. Set `improvements: true` to
+keep them apart. A batch consumes its input once, processing each item before asking
 for the next. Options, feature names and stopword values are captured at
 batch start or at the first stream pull, before awaiting the source. A later
 language change uses that same snapshot. Returned IDs and titles reflect

@@ -24,6 +24,7 @@ function checkMetadata(tree: string, version: string): string {
 /** Run only with an isolated temporary directory for tree. No writes to main. */
 export function release(version: string, resume: boolean, tree: string, run: Run, metadata = checkMetadata): void {
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error("Invalid release version");
+  const prerelease = version.includes("-");
   const tag = `v${version}`;
   const ref = `refs/tags/${tag}`;
   const git = (...args: string[]) => run("git", args)!;
@@ -64,7 +65,7 @@ export function release(version: string, resume: boolean, tree: string, run: Run
       ...cwd, tolerate: "npm404",
     });
     if (published === null) {
-      run("npm", ["publish", pack.filename, "--access", "public"], { ...cwd, live: true });
+      run("npm", ["publish", pack.filename, "--access", "public", ...(prerelease ? ["--tag", "next"] : [])], { ...cwd, live: true });
     } else if (published !== pack.integrity) {
       throw new Error("Published npm integrity differs from this build. Stop and investigate.");
     }
@@ -73,7 +74,7 @@ export function release(version: string, resume: boolean, tree: string, run: Run
     if (run("gh", ["--version"], { tolerate: "missingGh" }) === null) {
       process.stderr.write(`gh unavailable. Create the GitHub release for ${tag} manually.\n`);
     } else if (!resume || run("gh", ["release", "view", tag, "--json", "tagName", "--jq", ".tagName"], { tolerate: "missingRelease" }) !== tag) {
-      run("gh", ["release", "create", tag, "--generate-notes", "--verify-tag"], { live: true });
+      run("gh", ["release", "create", tag, "--generate-notes", "--verify-tag", ...(prerelease ? ["--prerelease"] : [])], { live: true });
     }
   } finally {
     git("worktree", "remove", "--force", tree);

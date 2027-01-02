@@ -42,7 +42,7 @@ const report = [
   `Yaket matched **${membership}/${total} keywords** and **${exact}/${total} positions** against ${source}.`,
   `The [corpus](../../test/fixtures/multilingual.ts) contains ${rows.length} documents in ${languages} languages. It uses up to three words per keyword, default deduplication and the top ten results except for the longer Portuguese sample, which uses forty.`,
   "",
-  "Both systems use their default stopwords. The Italian capital-city sample has a score difference because Python retains a trailing space in the stopword entry for `città` and Yaket trims it.",
+  "Both systems use their default stopwords.",
   "",
   "The prefix counts uninterrupted matches starting at rank one. The last column compares scores for shared keywords regardless of rank.",
   "",

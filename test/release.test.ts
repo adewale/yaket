@@ -5,7 +5,8 @@ import { release, type Run } from "../scripts/release-plan.js";
 const commit = "a".repeat(40);
 const tag = "v1.2.3";
 const integrity = "sha512-package";
-function fixture() {
+function fixture(version = "1.2.3") {
+  const tag = `v${version}`;
   const state = {
     local: "", published: "", remote: false, github: false, uploads: 0, lostReply: false, failed: "",
     commit, commands: [] as string[],
@@ -17,14 +18,14 @@ function fixture() {
     if (cmd === "npm") expect(options.cwd).toBe("/isolated/tree");
     if (key === "git branch --show-current") return "main";
     if (key === "git rev-parse HEAD" || key === "git rev-parse origin/main") return commit;
-    if (key === "git tag --list v1.2.3") return state.local;
+    if (key === `git tag --list ${tag}`) return state.local;
     if (key.startsWith("git tag -a")) {
       expect(args).toContain(commit);
       state.local = tag;
     }
     if (key.includes("^{commit}")) return state.commit;
     if (key.startsWith("git rev-parse refs/tags/")) return "tagObject";
-    if (key.startsWith("npm pack")) return JSON.stringify([{ integrity, filename: "bundle.tgz", version: "1.2.3" }]);
+    if (key.startsWith("npm pack")) return JSON.stringify([{ integrity, filename: "bundle.tgz", version }]);
     if (key.startsWith("npm view")) return state.published || null;
     if (key.startsWith("npm publish")) {
       expect(args).toContain("bundle.tgz");
@@ -34,7 +35,7 @@ function fixture() {
       if (state.lostReply) throw new Error("lost reply");
     }
     if (key.startsWith("git push")) {
-      expect(key).toBe("git push origin tagObject:refs/tags/v1.2.3");
+      expect(key).toBe(`git push origin tagObject:refs/tags/${tag}`);
       expect(state.published).toBe(integrity);
       state.remote = true;
     }
@@ -47,7 +48,7 @@ function fixture() {
     return "";
   };
   function launch(resume = false) {
-    release("1.2.3", resume, "/isolated/tree", run, () => "@ade_oshineye/yaket");
+    release(version, resume, "/isolated/tree", run, () => "@ade_oshineye/yaket");
   }
   return { state, launch };
 }
@@ -103,5 +104,15 @@ describe("manual npm-first release (no external commands)", () => {
     expect(state.uploads).toBe(0);
     expect(state.remote).toBe(false);
     expect(state.commands.at(-1)).toMatch(/worktree remove/);
+  });
+
+  it("keeps prereleases off the latest npm tag and marks the GitHub release", () => {
+    const stable = fixture();
+    stable.launch();
+    expect(stable.state.commands.join("\n")).not.toMatch(/--tag next|--prerelease/);
+    const beta = fixture("1.3.0-beta.1");
+    beta.launch();
+    expect(beta.state.commands).toContain("npm publish bundle.tgz --access public --tag next");
+    expect(beta.state.commands).toContain("gh release create v1.3.0-beta.1 --generate-notes --verify-tag --prerelease");
   });
 });

@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Return what Python YAKE returns by default. Sentences and words are split with
+  the rules of `segtok`, which changes the keywords of text with URLs, email
+  addresses, HTML entities, words that start with a digit, curly apostrophes,
+  initials or abbreviations. **Earlier fixes that departed from Python are now
+  off by default:** paragraph boundaries (also between title and body), trimmed
+  stopwords, `does` separate from `doe`, positive scores, results for every
+  feature set, and original case when `dedupLim` is 1 or more.
+- Add the `improvements` option and the `--improvements` flag, which turn those
+  fixes back on and add better handling of links, email addresses, curly
+  apostrophes, combining accents and the Lithuanian and Slovak stopwords.
+  [The list](docs/improvements.md) shows an example for each.
+- Rank near ties in Python's order on every JavaScript engine.
+- Repair the accented letters in the Lithuanian and Slovak stopword lists.
+- Fix the `noLang` fallback of static stopword providers, and read stopword
+  strings as newline-separated words.
+- Treat a missing document body as empty.
+- Highlight phrases across line breaks, and respect combining marks at word
+  boundaries. Remove quadratic work from sentence splitting, highlighting
+  and similarity cache eviction.
+- Publish prerelease versions under the `next` npm tag.
+
 ## 0.6.2 - 2027-01-02
 
 Security, extraction correctness, and release reliability fixes.

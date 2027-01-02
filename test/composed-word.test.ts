@@ -42,7 +42,7 @@ describe("ComposedWord", () => {
     const beta = term("beta", 3, graph, 3, 2);
     graph.incrementEdge(alpha.id, stop.id, 2);
     graph.incrementEdge(stop.id, beta.id, 1);
-    const candidate = new ComposedWord([["p", "alpha", alpha], ["p", "and", stop], ["p", "beta", beta]]);
+    const candidate = new ComposedWord([["p", "alpha", alpha], ["p", "and", stop], ["p", "beta", beta]], true);
     candidate.tf = 1;
     candidate.updateH();
     // Capped probabilities of 1 and 1/2 give a penalty of 1/2.
@@ -57,7 +57,7 @@ describe("ComposedWord", () => {
     const beta = term("beta", 4, graph, 0.1, 2);
     const candidate = new ComposedWord([
       ["p", "alpha", alpha], ["p", "of", of], ["p", "the", the], ["p", "beta", beta],
-    ]);
+    ], true);
     candidate.tf = 1;
     candidate.updateH();
     // Both stopwords still apply their full multiplicative penalty.

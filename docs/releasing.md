@@ -38,6 +38,8 @@ if the process stops before receiving the reply.
 5. Inspect the version's npm integrity. Only a registry E404 permits an
    upload. If the version already exists, require the same tarball integrity.
    Any other registry error or conflicting artifact stops the release.
+   Prerelease versions such as `1.0.0-beta.1` use the `next` npm tag and are
+   marked as prereleases on GitHub.
 6. After npm accepts the package or confirms a match, push the verified tag
    object. The commit is already on main. Create the release with
    `gh release create --generate-notes --verify-tag` if gh is available.

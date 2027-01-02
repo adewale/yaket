@@ -5,7 +5,7 @@ import { extractFromDocument, extractKeywordDetails, extractKeywords, extractYak
 describe("cloudflare worker runtime", () => {
   it("keeps long-document phrase locations exact in the Worker runtime", () => {
     const text = "Data science. Data engineering. Open science. ".repeat(200);
-    const details = extractKeywordDetails(text, { n: 2, top: 20, features: [] });
+    const details = extractKeywordDetails(text, { n: 2, top: 20, features: [], improvements: true });
     const phrase = details.find((item) => item.normalizedKeyword === "data science");
     expect(phrase?.sentenceIds).toEqual(Array.from({ length: 200 }, (_, i) => 3 * i));
     expect(phrase?.occurrences).toBe(200);

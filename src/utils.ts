@@ -1,27 +1,9 @@
+import { splitMulti, tokenizeWeb } from "./segtok.js";
+
 const CAPITAL_LETTER_PATTERN = /^(\s*([A-Z]))/;
-const TOKEN_PATTERN = /\p{L}[\p{L}\p{M}\p{Nd}]*(?:(?:[.'’-]+|…+)[\p{L}\p{M}\p{Nd}]+)*|\p{Nd}+(?:[.,]\p{Nd}+)*|(?:\p{Extended_Pictographic}\uFE0F?)+|\.{3,}|[^\s]/gu;
 const ASCII_PUNCTUATION = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
-const COMMON_ABBREVIATIONS = new Set([
-  "dr",
-  "mr",
-  "mrs",
-  "ms",
-  "prof",
-  "sr",
-  "sra",
-  "jr",
-  "st",
-  "vs",
-  "etc",
-  "e.g",
-  "i.e",
-  "u.s",
-  "u.k",
-  "no",
-  "nos",
-]);
-const SENTENCE_CLOSERS = new Set([`"`, `'`, ")", "]", "}", "»", "”", "’"]);
-const ATTACHED_TRAILING_PUNCTUATION = new Set(["؟"]);
+// Python's str.isdigit also accepts superscripts and other digits that have no place value.
+const DIGIT = /^[\p{Nd}\u00B2\u00B3\u00B9\u1369-\u1371\u19DA\u2070\u2074-\u2079\u2080-\u2089\u2460-\u2468\u2474-\u247C\u2488-\u2490\u24EA\u24F5-\u24FD\u24FF\u2776-\u277E\u2780-\u2788\u278A-\u2792\u{10A40}-\u{10A43}\u{10E60}-\u{10E68}\u{11052}-\u{1105A}\u{1F100}-\u{1F10A}]+$/u;
 
 export const STOPWORD_WEIGHT = "bi" as const;
 export const DEFAULT_EXCLUDE = new Set(ASCII_PUNCTUATION.split(""));
@@ -49,233 +31,32 @@ export function preFilter(text: string): string {
  */
 export function tokenizeSentences(text: string): string[][] {
   return splitSentences(text)
-    .map((sentence) => tokenizeWords(sentence).filter((token) => !(startsWithApostrophe(token) && token.length > 1) && token.length > 0))
-    .filter((sentence) => sentence.length > 0);
+    .map((sentence) => tokenizeWords(sentence).filter((token) => !isDetachedSuffix(token)));
 }
 
 /**
- * Splits text into YAKE-style tokens.
+ * Splits text into words and punctuation with the rules of `segtok`, which
+ * Python YAKE uses.
  */
 export function tokenizeWords(text: string): string[] {
-  // Keep source offsets: whitespace separates a punctuation token from the word before it.
-  const tokens = [...text.matchAll(TOKEN_PATTERN)];
-  const expanded: string[] = [];
-
-  for (let index = 0; index < tokens.length; index += 1) {
-    const match = tokens[index]!;
-    const token = match[0];
-    const next = tokens[index + 1];
-    const nextToken = next?.index === match.index + token.length ? next[0] : undefined;
-    if (token === "…" && nextToken != null && SENTENCE_CLOSERS.has(nextToken)) {
-      expanded.push(`${token}${nextToken}`);
-      index += 1;
-      continue;
-    }
-
-    if (nextToken === "." && shouldAttachTrailingPeriod(token, tokens[index + 2]?.[0], tokens[index + 3]?.[0])) {
-      expanded.push(...splitContractions(`${token}.`));
-      index += 1;
-      continue;
-    }
-
-    if (nextToken != null && ATTACHED_TRAILING_PUNCTUATION.has(nextToken) && shouldAttachTrailingPunctuation(token)) {
-      expanded.push(...splitContractions(`${token}${nextToken}`));
-      index += 1;
-      continue;
-    }
-
-    expanded.push(...splitContractions(token));
-  }
-
-  return expanded;
+  return tokenizeWeb(text);
 }
 
 /**
- * Splits text into sentence strings.
+ * Splits text into sentence strings with the rules of `segtok`. Blank lines
+ * always end a sentence. Python YAKE replaces newlines before it splits.
  */
 export function splitSentences(text: string): string[] {
-  const sentences: string[] = [];
-  let start = 0;
-  let index = 0;
-
-  while (index < text.length) {
-    if (text[index] === "\n") {
-      const next = skipWhitespace(text, index + 1);
-      if (text.slice(index + 1, next).includes("\n")) {
-        pushSentence(sentences, text.slice(start, index));
-        start = next;
-      }
-      index = next;
-      continue;
-    }
-
-    if (!isSentenceTerminal(text[index]!)) {
-      index += 1;
-      continue;
-    }
-
-    let end = index;
-    while (end + 1 < text.length && text[end + 1] === text[end]) {
-      end += 1;
-    }
-    while (end + 1 < text.length && SENTENCE_CLOSERS.has(text[end + 1]!)) {
-      end += 1;
-    }
-    if (end + 1 < text.length && text[end + 1] === "." && text[end] !== ".") {
-      end += 1;
-    }
-
-    const next = skipWhitespace(text, end + 1);
-    if (shouldSplitSentence(text, start, index, end, next)) {
-      pushSentence(sentences, text.slice(start, end + 1));
-      start = next;
-      index = next;
-      continue;
-    }
-
-    index = end + 1;
-  }
-
-  pushSentence(sentences, text.slice(start));
-  return sentences;
+  return text.split(/\n\s*\n/u).flatMap(splitMulti);
 }
 
-function splitContractions(token: string): string[] {
-  const apostropheIndex = Math.max(token.lastIndexOf("'"), token.lastIndexOf("’"));
-
-  if (apostropheIndex <= 0 || apostropheIndex >= token.length - 1) {
-    return [token];
-  }
-
-  const base = token.slice(0, apostropheIndex);
-  const suffix = token.slice(apostropheIndex);
-  const normalizedSuffix = suffix.toLowerCase();
-
-  if (["'s", "'re", "'ve", "'ll", "'d", "'m", "’s", "’re", "’ve", "’ll", "’d", "’m"].includes(normalizedSuffix)) {
-    return base.length > 0 ? [base, suffix] : [token];
-  }
-
-  if (normalizedSuffix === "'t" && /n$/iu.test(base)) {
-    return [token.slice(0, -3), token.slice(-3)];
-  }
-
-  return [token];
-}
-
-function startsWithApostrophe(token: string): boolean {
-  return token.startsWith("'") || token.startsWith("’");
-}
-
-function shouldAttachTrailingPeriod(token: string, nextNextToken?: string, tokenAfterCloser?: string): boolean {
-  const normalized = token.toLowerCase();
-  if (/\.\p{L}$/u.test(token) || COMMON_ABBREVIATIONS.has(normalized)) {
-    return true;
-  }
-  // segtok keeps `word.` attached when a sentence closer follows AND there is more text after it.
-  // When the closer is the last token of the input (e.g. `Histórias."` at end of a sentence)
-  // the period is left as its own token instead.
-  return nextNextToken != null && SENTENCE_CLOSERS.has(nextNextToken) && tokenAfterCloser != null;
-}
-
-function shouldAttachTrailingPunctuation(token: string): boolean {
-  return /[\p{L}\p{M}\p{Nd}]$/u.test(token);
-}
-
-function isSentenceTerminal(char: string): boolean {
-  return char === "." || char === "!" || char === "?";
-}
-
-function shouldSplitSentence(
-  text: string,
-  sentenceStart: number,
-  punctuationIndex: number,
-  terminalEndIndex: number,
-  nextIndex: number,
-): boolean {
-  if (nextIndex >= text.length) {
-    return true;
-  }
-
-  if (nextIndex === terminalEndIndex + 1) {
-    return false;
-  }
-
-  const punctuation = text[punctuationIndex]!;
-  // segtok keeps isolated punctuation inside an already space-tokenized sentence.
-  if (terminalEndIndex === punctuationIndex && punctuationIndex > sentenceStart && /\s/u.test(text[punctuationIndex - 1]!)) {
-    return false;
-  }
-  if (punctuation !== ".") {
-    const sentencePrefix = text.slice(sentenceStart, punctuationIndex);
-    return /[\p{L}\p{M}\p{Nd}]/u.test(sentencePrefix) && nextIndex > punctuationIndex + 1;
-  }
-
-  if (isDecimalPoint(text, punctuationIndex) || isInitialism(text, punctuationIndex)) {
-    return false;
-  }
-
-  const previousWord = getPreviousWord(text, punctuationIndex).toLowerCase();
-  if (COMMON_ABBREVIATIONS.has(previousWord)) {
-    return false;
-  }
-
-  if (text[punctuationIndex + 1] === "»" && leadingSentenceChar(text, sentenceStart) === "«") {
-    return false;
-  }
-
-  return nextIndex > punctuationIndex + 1;
-}
-
-function leadingSentenceChar(text: string, sentenceStart: number): string {
-  let cursor = sentenceStart;
-  while (cursor < text.length && /\s/u.test(text[cursor]!)) {
-    cursor += 1;
-  }
-  return text[cursor] ?? "";
-}
-
-function isDecimalPoint(text: string, punctuationIndex: number): boolean {
-  return isDigit(text[punctuationIndex - 1] ?? "") && isDigit(text[punctuationIndex + 1] ?? "");
-}
-
-function isInitialism(text: string, punctuationIndex: number): boolean {
-  // Only the last two letter/period pairs and the preceding character
-  // can affect this suffix match. Each code point takes at most two UTF-16
-  // units, so eight units suffice even with supplementary-plane letters.
-  const left = text.slice(Math.max(0, punctuationIndex - 7), punctuationIndex + 1);
-  if (/(?:\b\p{L}\.){2,}$/u.test(left)) {
-    return true;
-  }
-
-  return isLetter(text[punctuationIndex - 1] ?? "") && isLetter(text[punctuationIndex + 1] ?? "") && text[punctuationIndex + 2] === ".";
-}
-
-function getPreviousWord(text: string, punctuationIndex: number): string {
-  let start = punctuationIndex - 1;
-  while (start >= 0 && isWordChar(text[start]!)) {
-    start -= 1;
-  }
-
-  return text.slice(start + 1, punctuationIndex);
-}
-
-function isWordChar(char: string): boolean {
-  return /^[\p{L}\p{M}\p{Nd}]$/u.test(char);
-}
-
-function skipWhitespace(text: string, index: number): number {
-  let cursor = index;
-  while (cursor < text.length && /\s/u.test(text[cursor]!)) {
-    cursor += 1;
-  }
-  return cursor;
-}
-
-function pushSentence(sentences: string[], sentence: string): void {
-  const trimmed = sentence.trim();
-  if (trimmed.length > 0) {
-    sentences.push(trimmed);
-  }
+/**
+ * Whether YAKE drops a token such as "'s". Upstream only recognizes the ASCII
+ * apostrophe and keeps a curly "’s" in the text.
+ * @internal
+ */
+export function isDetachedSuffix(token: string, curly = false): boolean {
+  return token.length > 1 && (token.startsWith("'") || (curly && token.startsWith("’")));
 }
 
 /**
@@ -283,7 +64,7 @@ function pushSentence(sentences: string[], sentence: string): void {
  */
 export function getTag(word: string, index: number, exclude: ReadonlySet<string>): string {
   const withoutCommas = word.replaceAll(",", "");
-  if (isNumeric(withoutCommas) || isNumeric(withoutCommas.replace(".", ""))) {
+  if (isDigits(withoutCommas) || isDigits(withoutCommas.replace(".", ""))) {
     return "d";
   }
 
@@ -292,7 +73,7 @@ export function getTag(word: string, index: number, exclude: ReadonlySet<string>
   let excludeCount = 0;
 
   for (const char of word) {
-    if (isDigit(char)) {
+    if (isDigits(char)) {
       digitCount += 1;
     }
     if (isLetter(char)) {
@@ -307,58 +88,22 @@ export function getTag(word: string, index: number, exclude: ReadonlySet<string>
     return "u";
   }
 
-  if (isAllUpper(word)) {
+  // The equivalent of str.isupper: a cased letter and no lowercase or titlecase one.
+  if (/\p{Uppercase}/u.test(word) && !/[\p{Lowercase}\p{Lt}]/u.test(word)) {
     return "a";
   }
 
-  if (word.length > 1 && isUpper(word[0]!) && index > 0 && countUppercase(word) === 1) {
+  if (index > 0 && /^\p{Uppercase}./su.test(word) && word.match(/\p{Uppercase}/gu)!.length === 1) {
     return "n";
   }
 
   return "p";
 }
 
-function isNumeric(value: string): boolean {
-  return /^\p{Nd}+$/u.test(value);
-}
-
-function isDigit(char: string): boolean {
-  return /^\p{Nd}$/u.test(char);
+function isDigits(value: string): boolean {
+  return DIGIT.test(value);
 }
 
 function isLetter(char: string): boolean {
   return /^\p{L}$/u.test(char);
-}
-
-function isUpper(char: string): boolean {
-  return char.toUpperCase() === char && char.toLowerCase() !== char;
-}
-
-function isAllUpper(word: string): boolean {
-  let sawLetter = false;
-
-  for (const char of word) {
-    if (!isLetter(char)) {
-      continue;
-    }
-
-    sawLetter = true;
-    if (!isUpper(char)) {
-      return false;
-    }
-  }
-
-  return sawLetter;
-}
-
-function countUppercase(word: string): number {
-  let count = 0;
-
-  for (const char of word) {
-    if (isUpper(char)) {
-      count += 1;
-    }
-  }
-
-  return count;
 }

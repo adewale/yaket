@@ -28,12 +28,14 @@ function occurrences(parts: string[][], n: number) {
 
 describe("property-based invariants", () => {
   it("recovers every full n-gram, its first surface form, frequency and precise sentence locations", () => {
-    fc.assert(fc.property(sentences, fc.integer({ min: 1, max: 5 }), (parts, n) => {
+    fc.assert(fc.property(sentences, fc.integer({ min: 1, max: 5 }), fc.boolean(), (parts, n, improvements) => {
       const expected = occurrences(parts, n);
-      const details = extractKeywordDetails(textOf(parts), { n, top: expected.size + 1, dedupLim: 1, stopwords: [] });
+      const details = extractKeywordDetails(textOf(parts), { n, top: expected.size + 1, dedupLim: 1, stopwords: [], improvements });
       expect(details).toHaveLength(expected.size);
       for (const { normalizedKeyword, score, ...metadata } of details) {
-        expect(metadata).toEqual(expected.get(normalizedKeyword));
+        const item = expected.get(normalizedKeyword)!;
+        // Like Python, the default returns lowercase keywords when deduplication is off.
+        expect(metadata).toEqual(improvements ? item : { ...item, keyword: normalizedKeyword });
         expected.delete(normalizedKeyword);
         expect(Number.isFinite(score) && score > 0).toBe(true);
       }
@@ -74,7 +76,7 @@ describe("property-based invariants", () => {
       fc.func<[string, string], number>(scores), scores,
       (parts, top, dedupStrategy, dedupLim) => {
         const text = textOf([["model", "models", "modern"], ...parts]);
-        const raw = extractKeywordDetails(text, { stopwords: [], dedupLim: 1, top: 200 });
+        const raw = extractKeywordDetails(text, { stopwords: [], dedupLim: 1, top: 200, improvements: true });
         expect(raw.length).toBeGreaterThan(2);
         expect(new Set(raw.map((item) => item.normalizedKeyword)).size).toBe(raw.length);
         for (let i = 1; i < raw.length; i++) expect(raw[i]!.score).toBeGreaterThanOrEqual(raw[i - 1]!.score);
@@ -87,7 +89,7 @@ describe("property-based invariants", () => {
           remaining = remaining.slice(1).filter((item) =>
             dedupStrategy(item.normalizedKeyword, winner.normalizedKeyword) <= dedupLim);
         }
-        const result = extractKeywordDetails(text, { dedupStrategy, dedupLim, stopwords: [], top });
+        const result = extractKeywordDetails(text, { dedupStrategy, dedupLim, stopwords: [], top, improvements: true });
         expect(result).toEqual(expected);
       },
     ));

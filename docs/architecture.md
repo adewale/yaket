@@ -159,7 +159,10 @@ Runtime boundary key:
 | `src/DataCore.ts` | Document state, candidate generation, co-occurrence graph, feature preparation |
 | `src/SingleWord.ts` | Single-word feature accumulation and scoring |
 | `src/ComposedWord.ts` | Multi-word candidate validation and scoring |
-| `src/utils.ts` | Pre-filtering, sentence splitting, tokenization, YAKE tag logic |
+| `src/utils.ts` | Pre-filtering, sentence and word splitting entry points, YAKE tag logic |
+| `src/segtok.ts` | Port of segtok's sentence segmenter and web tokenizer |
+| `src/html-entities.ts` | Character reference decoding used by the tokenizer |
+| `src/log.ts` | Correctly rounded logarithm for stable near ties |
 | `src/similarity.ts` | Levenshtein, sequence, Jaro similarity, configurable `SimilarityCache` |
 | `src/stopwords.ts` | Bundled stopword loading |
 | `src/strategies.ts` | Pluggable strategy and result interfaces (incl. `SentenceSplitter` and `Tokenizer`) |
@@ -233,7 +236,7 @@ The current architecture is verified through multiple test layers:
 
 - golden fixtures
 - Python parity checks (English fixtures)
-- live Python parity on the full multilingual rankings with score tolerance when stopword rules match
+- live Python parity on the full multilingual rankings with score tolerance
 - 350 pinned positions across 32 documents in nine languages, also checked without Python
 - bundle-size guardrail (`test/bundle-size.test.ts` asserts the worker-target gzipped bundle stays inside a documented edge budget and contains no Node built-ins)
 - generated n-gram, ranking, Unicode, cache, option and stream checks against explicit expectations

@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { clearSimilarityCaches, createSimilarityCache, extractKeywords, getSimilarityCacheStats, jaroSimilarity, Levenshtein, sequenceSimilarity } from "../src/index.js";
 
@@ -179,5 +179,15 @@ describe("similarity cache diagnostics", () => {
 
     expect(extractKeywords(text, options)).toEqual(cold);
     expect([...cache.distance.keys()]).toEqual(expect.arrayContaining(originalKeys));
+  });
+
+  it("evicts through one cursor instead of rescanning deleted entries", () => {
+    const cache = createSimilarityCache({ maxSize: 10 });
+    const keys = vi.spyOn(cache.sequence, "keys");
+    for (let index = 0; index < 1_000; index += 1) {
+      sequenceSimilarity(`a${index}`, "z", cache);
+    }
+    expect(cache.sequence.size).toBe(10);
+    expect(keys).toHaveBeenCalledTimes(1);
   });
 });

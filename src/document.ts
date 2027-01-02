@@ -1,5 +1,6 @@
 import { KeywordExtractor, type KeywordExtractorOptions } from "./KeywordExtractor.js";
 import { parseYakeOptions, REMOVED_OPTION_KEYS } from "./config.js";
+import { stopwordValues } from "./stopwords.js";
 import type { KeywordResult } from "./strategies.js";
 
 /**
@@ -122,7 +123,7 @@ const DOCUMENT_OPTION_KEYS = {
   sentenceSplitter: true, tokenizer: true, stopwordProvider: true,
   dedupStrategy: true, similarityCache: true, lemmatizer: true,
   candidateNormalizer: true, singleWordScorer: true, multiWordScorer: true,
-  keywordScorer: true, candidateFilter: true, includeTitleInText: true,
+  keywordScorer: true, candidateFilter: true, includeTitleInText: true, improvements: true,
   beforeExtractText: true, afterExtractKeywords: true,
 } satisfies Record<keyof DocumentExtractionOptions, true>;
 
@@ -143,7 +144,7 @@ function snapshotOptions(options: DocumentExtractionOptions): DocumentExtraction
   if (snapshot.beforeExtractText != null) snapshot.beforeExtractText = snapshot.beforeExtractText.bind(options);
   if (snapshot.afterExtractKeywords != null) snapshot.afterExtractKeywords = snapshot.afterExtractKeywords.bind(options);
   if (snapshot.features != null) snapshot.features = snapshot.features.slice();
-  if (snapshot.stopwords != null) snapshot.stopwords = [...snapshot.stopwords];
+  if (snapshot.stopwords != null) snapshot.stopwords = stopwordValues(snapshot.stopwords);
   return snapshot;
 }
 
@@ -171,11 +172,13 @@ function processDocument<TMetadata>(
 }
 
 function buildDocumentText<TMetadata>(document: InputDocument<TMetadata>, includeTitleInText: boolean): string {
+  // JSON and database records can lack a body despite the declared type.
+  const body = document.body ?? "";
   if (!includeTitleInText || !document.title?.trim()) {
-    return document.body;
+    return body;
   }
 
-  return `${document.title.trim()}\n\n${document.body}`;
+  return `${document.title.trim()}\n\n${body}`;
 }
 
 function prepareDocumentText<TMetadata>(

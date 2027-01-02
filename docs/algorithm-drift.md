@@ -7,46 +7,40 @@ including the first 40 on the long Portuguese fixture. This result is specific
 to those documents and options. The [dataset benchmark](benchmarks/inspec-semeval.md)
 shows differences on unseen English text.
 
+Yaket aims to return exactly what Python YAKE returns, mistakes included.
+[Improvements](improvements.md) lists the mistakes that `improvements: true`
+fixes. This page covers what differs without that option.
+
 ## Tokenization and normalization
 
-Yaket implements sentence and word splitting in JavaScript. A separate full
-stop in `Arquivo.pt . Nesta` stays a separate token. Spaced punctuation,
-stable ordering and first-sentence scoring resolved the previously tracked
-Portuguese, Arabic and Spanish ranking differences. Disabling deduplication
-alone left the Portuguese disagreement in place.
+`src/segtok.ts` ports the sentence and word splitting rules of `segtok`, which
+Python YAKE uses. `test/segtok-parity.test.ts` compares sentences, tokens, tags
+and keywords with Python on generated text. Three limits remain.
 
-Blank lines separate paragraphs, including a title and a lowercase or non-Latin
-body. Unicode decimal digits receive numeric tags. Abbreviations, punctuation,
-contractions and mixed scripts outside the corpus can still differ from
-`segtok`. Results preserve the first observed surface form in `keyword` and use
-`normalizedKeyword` for matching. Explicit stopwords take precedence over
-the term index's trailing-s rule.
+- Yaket decodes numeric character references and the HTML 4 entities. Python
+  also decodes about 2,000 rarer HTML 5 names.
+- A chemical formula may have at most 100 elements before a subscript. The
+  limit prevents quadratic time on crafted text.
+- Characters added to Unicode after the version Python uses can be classified
+  differently.
 
-Yaket trims bundled stopword entries. Python retains the trailing space in
-the Italian entry for `città`. The default rankings match on the capital-city
-fixture but the largest absolute score difference is about 0.00836.
-The live Python test also supplies the raw Italian lines to compare scores
-under identical rules. The score tolerance for matched inputs is 1e-12.
+Like Python, Yaket replaces every newline with a space before it splits. A
+custom `textProcessor` or `sentenceSplitter` still receives the text with its
+paragraphs, separated by blank lines.
+
+Results also carry `normalizedKeyword`, which Python does not have.
 
 ## Scoring and ranking
 
 Yaket sorts by increasing finite score and then by insertion order on exact
-ties. The first sentence's position and the casing score of a term occurring
-three times use the nearest binary64 value of ln(3). Other runtime rounding differences can still move
-nearly tied phrases.
+ties. Logarithms are rounded to the nearest binary64 value and squared
+deviations are added in NumPy's order, so that near ties also rank as in Python.
+The score tolerance in the live tests is 1e-12.
 
-Two numerical safeguards deliberately differ from upstream behavior in
-degenerate configurations.
+- Where a phrase's denominator is exactly zero, Python scores it as infinity.
+  Yaket uses the largest finite number. Both rank last.
+- A nonfinite score from a custom strategy or from composition raises an error.
 
-- If selected features provide a zero denominator, the single-term score
-  uses a denominator of one. The selected numerator features still apply.
-- A co-occurrence window can count the same neighbor more than once per
-  occurrence. Each conditional probability is capped at one. Interior
-  stopword penalties can consume at most the additive one in the phrase
-  denominator. This avoids negative scores for wide windows or phrases
-  with several interior stopwords.
-
-A nonfinite score from a custom strategy or from composition raises an error.
 The built-in formula uses floating-point arithmetic. Extreme phrase lengths
 or custom magnitudes may still reach its numerical limits.
 

@@ -22,6 +22,7 @@ export interface YakeConfig {
   readonly windowSize: number;
   readonly top: number;
   readonly features: readonly FeatureName[] | null;
+  readonly improvements: boolean;
 }
 
 const VALID_DEDUP_FUNC_NAMES = new Set<DedupFunctionName>(["seqm", "levs", "jaro"]);
@@ -96,6 +97,11 @@ export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<
     }
   }
 
+  const improvements = options.improvements ?? DEFAULT_YAKE_OPTIONS.improvements;
+  if (typeof improvements !== "boolean") {
+    return { ok: false, error: { message: `improvements must be a boolean, got ${String(improvements)}.` } };
+  }
+
   return {
     ok: true,
     value: {
@@ -106,6 +112,7 @@ export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<
       windowSize,
       top,
       features: features?.slice() ?? null,
+      improvements,
     },
   };
 }

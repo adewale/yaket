@@ -57,4 +57,27 @@ describe("TextHighlighter", () => {
 
     expect(highlighter.highlight(text, ["Google Cloud Platform"])) .toBe(text);
   });
+
+  it("matches phrases across line breaks and repeated spaces", () => {
+    expect(new TextHighlighter().highlight("machine\nlearning and machine  learning", ["machine learning"]))
+      .toBe("<mark>machine\nlearning</mark> and <mark>machine  learning</mark>");
+  });
+
+  it("matches contractions that the tokenizer separated", () => {
+    expect(new TextHighlighter().highlight("The team’s plan. We don’t ship.", ["team ’s plan", "do n’t ship"]))
+      .toBe("The <mark>team’s plan</mark>. We <mark>don’t ship</mark>.");
+  });
+
+  it("treats combining marks and zero-width joiners as part of a word", () => {
+    const highlighter = new TextHighlighter();
+    for (const [text, keyword] of [["हिन्दी", "हिन"], ["cafe\u0301", "cafe"], ["می\u200cخواهم", "خواهم"]] as const) {
+      expect(highlighter.highlight(text, [keyword])).toBe(text);
+    }
+  });
+
+  it("handles many matches without comparing every pair", () => {
+    // The pairwise version took over a minute on this input.
+    const text = "alpha beta ".repeat(100_000);
+    expect(new TextHighlighter().highlight(text, ["alpha", "beta"])).toBe("<mark>alpha</mark> <mark>beta</mark> ".repeat(100_000));
+  });
 });

@@ -32,10 +32,14 @@ export class TextHighlighter {
    */
   highlight(text: string, keywords: Iterable<HighlightInput>): string {
     const matches: Array<{ start: number; end: number }> = [];
+    const covered = new Uint8Array(text.length);
 
     for (const keyword of normalizeKeywords(keywords, this.maxNgramSize)) {
-      const escaped = escapeRegExp(keyword);
-      const pattern = new RegExp(`(^|[^\\p{L}\\p{Nd}])(${escaped})(?=$|[^\\p{L}\\p{Nd}])`, "giu");
+      // The tokenizer separates "don’t" into "do n’t", so that space may be missing in the source.
+      const escaped = keyword.split(/\s+/)
+        .map((word, index) => (index === 0 ? "" : /^n?['’]/iu.test(word) ? "\\s*" : "\\s+") + escapeRegExp(word))
+        .join("");
+      const pattern = new RegExp(`(^|[^\\p{L}\\p{M}\\p{Nd}\\u200C\\u200D])(${escaped})(?=$|[^\\p{L}\\p{M}\\p{Nd}\\u200C\\u200D])`, "giu");
 
       for (const match of text.matchAll(pattern)) {
         const fullMatch = match[0];
@@ -46,10 +50,11 @@ export class TextHighlighter {
         const start = (match.index ?? 0) + fullMatch.indexOf(phrase);
         const end = start + phrase.length;
 
-        if (matches.some((existing) => rangesOverlap(existing.start, existing.end, start, end))) {
+        if (covered.subarray(start, end).includes(1)) {
           continue;
         }
 
+        covered.fill(1, start, end);
         matches.push({ start, end });
       }
     }
@@ -107,8 +112,4 @@ function escapeRegExp(value: string): string {
 function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-}
-
-function rangesOverlap(startA: number, endA: number, startB: number, endB: number): boolean {
-  return startA < endB && startB < endA;
 }

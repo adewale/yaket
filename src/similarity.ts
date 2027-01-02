@@ -359,10 +359,21 @@ function getCached(cache: Map<string, number>, key: string): number | undefined 
   return value;
 }
 
+const evictionCursors = new WeakMap<Map<string, number>, Iterator<string, undefined>>();
+
 function setBoundedCache(cache: Map<string, number>, key: string, value: number, maxSize: number): void {
-  // Called only after a miss. Positive capacity guarantees an oldest entry here.
+  // Called only after a miss.
   if (cache.size >= maxSize) {
-    cache.delete(cache.keys().next().value!);
+    // A new iterator would walk over every slot deleted since the last rehash.
+    // A retained one skips each slot once. It always stands just past the last
+    // eviction, and refreshed keys are reinserted ahead of it.
+    let oldest = evictionCursors.get(cache)?.next();
+    if (oldest == null || oldest.done) {
+      const cursor = cache.keys();
+      evictionCursors.set(cache, cursor);
+      oldest = cursor.next();
+    }
+    cache.delete(oldest.value!);
   }
 
   cache.set(key, value);
