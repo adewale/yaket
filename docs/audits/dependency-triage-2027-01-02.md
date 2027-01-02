@@ -1,5 +1,10 @@
 # Dependency update triage — 2027-01-02
 
+This records the 0.7.0 release preparation. The later
+[post-release dependency resolution](dependency-resolution-2027-01-02.md)
+implements a TypeScript 7 build/check path while retaining the legacy compiler
+for ESLint; the blocked single-slot replacement below remains unsupported.
+
 The five open Dependabot updates failed during `npm ci`, before application
 verification. Their failures are peer-version conflicts, not extraction
 regressions. Do not work around them with `--force` or `--legacy-peer-deps`.

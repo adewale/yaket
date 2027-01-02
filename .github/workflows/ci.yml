@@ -23,6 +23,8 @@ jobs:
         with:
           node-version: 20
       - run: npm run smoke:package
+      - name: Check minimum-runtime types and a packed TypeScript consumer
+        run: npm run smoke:node20
 
   python-parity:
     runs-on: ubuntu-latest

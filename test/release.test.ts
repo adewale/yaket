@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { release, type Run } from "../scripts/release-plan.js";
 
 const commit = "a".repeat(40);
@@ -54,8 +54,8 @@ function fixture(version = "1.2.3") {
 }
 
 describe("manual npm-first release (no external commands)", () => {
-  it("recovers before upload, after a lost registry reply, and after tag or GitHub interruptions", () => {
-    fc.assert(fc.property(fc.array(fc.constantFrom("publish", "lost", "push", "release", "view"), { minLength: 1, maxLength: 8 }), (failures) => {
+  it("recovers before upload, after a lost registry reply, and after tag or GitHub interruptions", async () => {
+    await fc.assert(fc.property(fc.array(fc.constantFrom("publish", "lost", "push", "release", "view"), { minLength: 1, maxLength: 8 }), (failures) => {
       const { state, launch } = fixture();
       for (const fail of failures) {
         state.failed = fail;

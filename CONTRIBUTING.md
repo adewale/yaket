@@ -6,6 +6,11 @@ Thanks for your interest in improving Yaket.
 
 Use Node.js 22.19+ for development tooling. The published extraction library
 continues to support Node.js 20; CI also smoke-tests the built package on 20.
+Build and typecheck scripts explicitly invoke TypeScript 7.1.2 through the
+`@typescript/native` npm alias. The ordinary `typescript` dependency stays on
+5.x for ESLint and classic Compiler API consumers; it is not the build compiler.
+Use `npm run build` / `npm run typecheck`, not an ambiguous bare `tsc` binary.
+Both packages expose a `tsc` bin, so `.bin/tsc` ownership is not a contract.
 
 ```bash
 git clone https://github.com/adewale/yaket.git
@@ -16,13 +21,24 @@ npm install
 Dependabot monitors npm tooling weekly. Vitest and Stryker updates are grouped
 by family, including major upgrades: update `vitest` with `@vitest/coverage-v8`,
 and update all three `@stryker-mutator/*` packages together. Do not bypass peer
-conflicts with `--force` or `--legacy-peer-deps`. TypeScript upgrades must also
-satisfy `typescript-eslint`'s supported compiler range.
+conflicts with `--force` or `--legacy-peer-deps`. The native alias is pinned
+within typescript-estree's optional native peer range (`>=7.1.2 <7.2.0`).
+Dependabot allows compatible native patches but defers 7.2+ and legacy compiler
+major upgrades until their peer/API compatibility is explicitly reviewed.
+The experimental native ESLint backend is not enabled.
 After dependency changes, run `npm audit` and the checks below. Scoped overrides in `package.json` keep
 Stryker's minimatch and semver, Miniflare's ws, and typed-rest-client's qs on
 patched versions. Remove each override once its parent package permits the
 patched range. Changes to Stryker's dependencies
 also need `npm run test:mutation` to check the mutation runner itself.
+
+fast-check 5 uses namespace imports and **always** returns a Promise from
+`fc.assert`, even for `fc.property`. Await each assertion in an async test;
+otherwise a rejected property becomes an unhandled rejection outside the test.
+Type-aware `no-floating-promises` linting covers tests, with `void` suppression
+disallowed. It uses the retained classic TypeScript compiler for type information.
+Test-tool upgrades also need a mutation check: a passing positive suite alone
+cannot prove that failing properties are attributed correctly.
 
 ## Before Opening A Pull Request
 
@@ -37,6 +53,20 @@ npm run build
 npm run smoke:package
 npm run check:package
 ```
+
+For compiler or Node typings changes, also run the independent minimum-runtime
+check (requires registry access for its pinned consumer dependencies):
+
+```bash
+npm exec --yes --package=node@20 -- npm run smoke:node20
+```
+
+It compiles all production source, including the CLI, against isolated Node 20
+typings and compiles/runs a packed-package consumer using TypeScript 5.9.3,
+`skipLibCheck: false`, and all three public entry points. A negative control
+must reject Node 22's `globSync`, proving that the project's Node 26 development
+typings do not leak into this guard. CI runs this after its Node 20 package smoke.
+Newer development typings do not raise the published runtime minimum.
 
 If you are touching scoring, dedup, or parity-sensitive areas, also run:
 

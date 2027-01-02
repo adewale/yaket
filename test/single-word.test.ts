@@ -1,12 +1,12 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { DirectedGraph } from "../src/graph.js";
 import { SingleWord } from "../src/SingleWord.js";
 
 describe("SingleWord scoring state", () => {
-  it("enables casing and spread independently with their expected denominators", () => {
-    fc.assert(fc.property(fc.integer({ min: 2, max: 12 }), fc.integer({ min: 2, max: 20 }), (count, sentences) => {
+  it("enables casing and spread independently with their expected denominators", async () => {
+    await fc.assert(fc.property(fc.integer({ min: 2, max: 12 }), fc.integer({ min: 2, max: 20 }), (count, sentences) => {
       const term = new SingleWord("alpha", 0, new DirectedGraph());
       for (let i = 0; i < count; i++) term.addOccur("a", 0, i, i);
       const stats = { avgTf: count, maxTf: count, stdTf: 0, numberOfSentences: sentences };

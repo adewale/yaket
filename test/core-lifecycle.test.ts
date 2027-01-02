@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { DataCore, extractKeywords } from "../src/index.js";
@@ -140,9 +140,9 @@ describe("DataCore scoring lifecycle", () => {
     expect(detached.sentenceIds).toEqual([]);
   });
 
-  it("keeps sorted distinct sentence IDs even across reads and out-of-order replay", () => {
+  it("keeps sorted distinct sentence IDs even across reads and out-of-order replay", async () => {
     const id = fc.integer({ min: 0, max: 10 });
-    fc.assert(fc.property(fc.uniqueArray(id, { minLength: 2, maxLength: 2 }), fc.array(id), fc.boolean(),
+    await fc.assert(fc.property(fc.uniqueArray(id, { minLength: 2, maxLength: 2 }), fc.array(id), fc.boolean(),
       (firstTwo, rest, readEmpty) => {
         const core = new DataCore("Alpha. Alpha.", new Set());
         const candidate = core.buildCandidate("alpha alpha");

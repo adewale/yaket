@@ -1,14 +1,14 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { extractKeywords } from "../src/index.js";
 import { referenceCases } from "./fixtures/reference.js";
 
 describe("mutation-style fuzzing over known-good fixtures", () => {
-  it("does not crash or become nondeterministic on punctuation mutations", () => {
+  it("does not crash or become nondeterministic on punctuation mutations", async () => {
     const baseText = referenceCases[0]!.text;
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.constantFrom("!", "?", ",", "\n", "\t", "  ", " \" "), { minLength: 1, maxLength: 12 }),
         (mutations) => {

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { compareCandidates } from "../src/KeywordExtractor.js";
@@ -25,12 +25,12 @@ describe("candidate ordering", () => {
     expect(compareCandidates(higher, lower)).toBeGreaterThan(0);
   });
 
-  it("gives the same ascending order for every permutation, including nearly equal scores", () => {
+  it("gives the same ascending order for every permutation, including nearly equal scores", async () => {
     const score = fc.oneof(
       fc.integer({ min: 0, max: 8 }).map((n) => 1 + n * Number.EPSILON),
       fc.double({ noNaN: true, noDefaultInfinity: true }),
     );
-    fc.assert(fc.property(fc.tuple(score, score, score), (scores) => {
+    await fc.assert(fc.property(fc.tuple(score, score, score), (scores) => {
       const items = candidates(scores);
       // Stable numeric sort starts in insertion order, independent of the comparator.
       const expected = [...items].sort((a, b) => a.h - b.h);

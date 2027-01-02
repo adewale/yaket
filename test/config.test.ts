@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { DataCore, DEFAULT_YAKE_OPTIONS, parseYakeOptions } from "../src/index.js";
 
 describe("parseYakeOptions", () => {
@@ -75,8 +75,8 @@ describe("parseYakeOptions", () => {
     expect(parseYakeOptions({ dedupFunc: 1 } as never).ok).toBe(false);
   });
 
-  it("bounds per-length counters by the longest input sentence even for large n", () => {
-    fc.assert(fc.property(fc.integer({ min: 4, max: 1000 }), (n) => {
+  it("bounds per-length counters by the longest input sentence even for large n", async () => {
+    await fc.assert(fc.property(fc.integer({ min: 4, max: 1000 }), (n) => {
       const core = new DataCore("alpha beta gamma\n\nDelta", new Set(), { n });
       expect(Object.keys(core.freqNs)).toEqual(["1", "2", "3"]);
       expect(core.freqNs[2]).toBe(2);

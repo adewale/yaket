@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { ComposedWord, DataCore, extractKeywordDetails } from "../src/index.js";
@@ -10,8 +10,8 @@ describe("candidate construction", () => {
     expect(results[0]?.occurrences).toBe(1);
   });
 
-  it("keeps explicit stopwords out of content statistics regardless of input order", () => {
-    fc.assert(fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 30 }), (flags) => {
+  it("keeps explicit stopwords out of content statistics regardless of input order", async () => {
+    await fc.assert(fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 30 }), (flags) => {
       const input = flags.map((stopword) => stopword ? "cats" : "cat").join(" ");
       const core = new DataCore(input, new Set(["cats"]), { n: 1, improvements: true });
       const stops = flags.filter(Boolean).length;

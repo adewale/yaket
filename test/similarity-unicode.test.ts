@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { createSimilarityCache, jaroSimilarity, Levenshtein, levenshteinSimilarity, sequenceSimilarity } from "../src/index.js";
@@ -28,8 +28,8 @@ describe("Unicode similarity", () => {
     expect(jaroSimilarity("abcxxx", "bcaxxx")).toBeCloseTo(17 / 18, 14);
   });
 
-  it("counts one transposition inside the Jaro window and two misses just outside", () => {
-    fc.assert(fc.property(distinct, (chars) => {
+  it("counts one transposition inside the Jaro window and two misses just outside", async () => {
+    await fc.assert(fc.property(distinct, (chars) => {
       const n = chars.length;
       const swap = (i: number) => {
         const other = [...chars];
@@ -43,8 +43,8 @@ describe("Unicode similarity", () => {
     }));
   });
 
-  it("scores a single interior change by the exact lost character and three lost trigrams", () => {
-    fc.assert(fc.property(distinct, (chars) => {
+  it("scores a single interior change by the exact lost character and three lost trigrams", async () => {
+    await fc.assert(fc.property(distinct, (chars) => {
       const n = chars.length;
       const other = [...chars];
       other[2] = "z"; // absent from the generator, with two neighbours on either side
@@ -54,9 +54,9 @@ describe("Unicode similarity", () => {
     }));
   });
 
-  it("recognizes a repeated word across whitespace in both cold comparison orders", () => {
+  it("recognizes a repeated word across whitespace in both cold comparison orders", async () => {
     const word = fc.array(letter, { minLength: 2, maxLength: 12 }).map((chars) => chars.join(""));
-    fc.assert(fc.property(word, fc.constantFrom(" ", "\t", "\n", "\u00a0"), (single, gap) => {
+    await fc.assert(fc.property(word, fc.constantFrom(" ", "\t", "\n", "\u00a0"), (single, gap) => {
       const repeated = single + gap + single;
       expect(sequenceSimilarity(single, repeated, createSimilarityCache())).toBe(1);
       expect(sequenceSimilarity(repeated, single, createSimilarityCache())).toBe(1);
@@ -70,8 +70,8 @@ describe("Unicode similarity", () => {
     expect(levenshteinSimilarity("enterprise 🙂 你好", "🙂 你好")).toBeCloseTo(4 / 15, 14);
   });
 
-  it("agrees with a full edit matrix over Unicode code points", () => {
-    fc.assert(fc.property(text, text, (left, right) => {
+  it("agrees with a full edit matrix over Unicode code points", async () => {
+    await fc.assert(fc.property(text, text, (left, right) => {
       const a = [...left];
       const b = [...right];
       const distance = referenceDistance(a, b);
@@ -84,8 +84,8 @@ describe("Unicode similarity", () => {
     }));
   });
 
-  it("keeps scores symmetric with independent caches and on reversed hits", () => {
-    fc.assert(fc.property(text, text, (left, right) => {
+  it("keeps scores symmetric with independent caches and on reversed hits", async () => {
+    await fc.assert(fc.property(text, text, (left, right) => {
       for (const compare of [levenshteinSimilarity, jaroSimilarity, sequenceSimilarity]) {
         const cache = createSimilarityCache();
         const score = compare(left, right, cache);
