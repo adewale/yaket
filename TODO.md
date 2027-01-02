@@ -15,8 +15,10 @@ Python ranking or score discrepancy was reproduced in those samples.
   timeouts as direct kills. Keep the audit's defensive endpoint-scoring and
   externally mutated-term-array limitations visible. Re-run `npm run test:models`
   after changing modeled transitions or assumptions.
-- Revisit TypeScript 7 after `typescript-eslint` supports it in the compiler slot;
-  do not bypass the current peer conflict. See [dependency triage](docs/audits/dependency-triage-2027-01-02.md).
+- Revisit removal of the legacy TypeScript 5 dependency once ESLint and other
+  classic Compiler API consumers support replacement. Build/typecheck already
+  use the pinned TypeScript 7 native alias; its 7.2+ upgrades need a compatible
+  typescript-estree peer range. See [dependency resolution](docs/audits/dependency-resolution-2027-01-02.md).
 - Bobbin's owner must choose default versus improved scoring, bump its published
   dependency, review stored keyword changes and run broader adoption validation.
   Keep the adapter checks current as downstream contracts change. See the

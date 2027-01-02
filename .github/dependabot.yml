@@ -5,6 +5,17 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # This slot intentionally supplies the classic Compiler API to ESLint.
+      # Native build/typecheck upgrades use the separate alias below.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      # typescript-estree currently permits native >=7.1.2 <7.2.0 only.
+      # Revisit alongside its peer range; compatible patch updates remain on.
+      - dependency-name: "@typescript/native"
+        versions:
+          - ">=7.2.0"
     groups:
       # These packages use matching/exact peer versions. Include major updates
       # so Dependabot cannot propose an uninstallable half-upgrade.
