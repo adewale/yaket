@@ -1,11 +1,11 @@
 import { ComposedWord } from "./ComposedWord.js";
 import { parseYakeOptions, type YakeConfig } from "./config.js";
 import { DataCore } from "./DataCore.js";
-import type { FeatureName } from "./features.js";
+import { featureEnabled, type FeatureName } from "./features.js";
 import type { CandidateFilterInput, CandidateNormalizer, KeywordResult, KeywordScorer, Lemmatizer, MultiWordScorer, SentenceSplitter, SimilarityStrategy, SingleWordScorer, StopwordProvider, TextProcessor, Tokenizer } from "./strategies.js";
-import { defaultStopwordProvider } from "./strategies.js";
+import { defaultStopwordProvider, improvedTextProcessor } from "./strategies.js";
 import { jaroSimilarity, Levenshtein, levenshteinSimilarity, sequenceSimilarity, type SimilarityCache } from "./similarity.js";
-import { stopwordValues } from "./stopwords.js";
+import { improvedStopwordProvider, stopwordValues } from "./stopwords.js";
 import { splitSentences as defaultSplitSentences, tokenizeWords as defaultTokenizeWords } from "./utils.js";
 
 type DedupFunction = (cand1: string, cand2: string) => number;
@@ -25,6 +25,12 @@ export interface YakeOptions {
   windowSize?: number;
   top?: number;
   features?: readonly FeatureName[] | null;
+  /**
+   * Fixes known problems of Python YAKE, such as headings that run into the
+   * text below. Off by default, so that results match Python. See
+   * `docs/improvements.md` for each fix and the example behind it.
+   */
+  improvements?: boolean;
   stopwords?: Iterable<string>;
   textProcessor?: TextProcessor;
   sentenceSplitter?: SentenceSplitter;
@@ -69,6 +75,7 @@ export class KeywordExtractor {
   readonly candidateFilter: ((candidate: CandidateFilterInput) => boolean) | undefined;
   readonly similarityCache: SimilarityCache | null;
   private readonly dedupFunction: DedupFunction;
+  private readonly joinLines: boolean;
 
   /**
    * Creates a reusable keyword extractor with normalized options.
@@ -85,7 +92,12 @@ export class KeywordExtractor {
 
     this.config = parsedConfig.value;
 
-    this.textProcessor = composeTextProcessor(options.textProcessor, options.sentenceSplitter, options.tokenizer);
+    const { improvements } = this.config;
+    // Python YAKE reads the text as one line. A custom splitter still gets paragraphs.
+    this.joinLines = !improvements && options.textProcessor == null && options.sentenceSplitter == null;
+    this.textProcessor = composeTextProcessor(
+      options.textProcessor ?? (improvements ? improvedTextProcessor : undefined), options.sentenceSplitter, options.tokenizer,
+    );
     this.lemmatizer = options.lemmatizer ?? null;
     this.candidateNormalizer = options.candidateNormalizer ?? null;
     this.singleWordScorer = options.singleWordScorer ?? null;
@@ -94,7 +106,7 @@ export class KeywordExtractor {
     this.candidateFilter = options.candidateFilter;
     this.similarityCache = options.similarityCache ?? null;
     this.stopwordSet = options.stopwords == null
-      ? (options.stopwordProvider ?? defaultStopwordProvider).load(this.config.language)
+      ? (options.stopwordProvider ?? (improvements ? improvedStopwordProvider : defaultStopwordProvider)).load(this.config.language)
       : new Set(stopwordValues(options.stopwords).map((value) => value.toLowerCase()));
     this.dedupFunction = options.dedupStrategy == null
       ? this.getDedupFunction(this.config.dedupFunc)
@@ -137,7 +149,7 @@ export class KeywordExtractor {
       return [];
     }
 
-    const core = new DataCore(text, this.stopwordSet, {
+    const core = new DataCore(this.joinLines ? text.replaceAll("\n", " ") : text, this.stopwordSet, {
       windowSize: this.config.windowSize,
       n: this.config.n,
       textProcessor: this.textProcessor,
@@ -146,9 +158,13 @@ export class KeywordExtractor {
       singleWordScorer: this.singleWordScorer,
       multiWordScorer: this.multiWordScorer,
       language: this.config.language,
+      improvements: this.config.improvements,
     });
 
     core.buildSingleTermsFeatures(this.config.features);
+    if (!this.config.improvements && this.singleWordScorer == null && dividesByZero(core, this.config.features)) {
+      return [];
+    }
     core.buildMultTermsFeatures(this.config.features);
 
     const candidates = [...core.candidates.values()]
@@ -158,7 +174,7 @@ export class KeywordExtractor {
     // Filters and scorers see the full ranked list as before. Otherwise the
     // result records and sentence ID copies are needed only for the winners.
     if (this.candidateFilter == null && this.keywordScorer == null) {
-      return this.select(candidates, (candidate) => candidate.uniqueKw).map(toKeywordResult);
+      return this.format(this.select(candidates, (candidate) => candidate.uniqueKw).map(toKeywordResult));
     }
 
     const candidateDetails = candidates
@@ -169,7 +185,14 @@ export class KeywordExtractor {
     if (scoredCandidateDetails.some((candidate) => !Number.isFinite(candidate.score))) {
       throw new RangeError("candidateFilter and keywordScorer must preserve finite scores");
     }
-    return this.select(scoredCandidateDetails, (candidate) => candidate.normalizedKeyword);
+    return this.format(this.select(scoredCandidateDetails, (candidate) => candidate.normalizedKeyword));
+  }
+
+  /** Python returns lowercase keywords when deduplication is off. */
+  private format(results: KeywordResult[]): KeywordResult[] {
+    return this.config.improvements || this.config.dedupLim < 1
+      ? results
+      : results.map((result) => ({ ...result, keyword: result.keyword.toLowerCase() }));
   }
 
   private select<T>(candidates: T[], key: (candidate: T) => string): T[] {
@@ -289,6 +312,15 @@ function composeTextProcessor(
 
 function getKeywordScorer(strategy: KeywordScorer | ((candidates: KeywordResult[]) => KeywordResult[])): (candidates: KeywordResult[]) => KeywordResult[] {
   return typeof strategy === "function" ? strategy : strategy.score.bind(strategy);
+}
+
+/**
+ * Whether Python's term score would divide by zero. It then logs a warning and
+ * returns no keywords.
+ */
+function dividesByZero(core: DataCore, features: readonly FeatureName[] | null): boolean {
+  return !featureEnabled(features, "wfreq") && !featureEnabled(features, "wspread")
+    && [...core.terms.values()].some((term) => term.wcase === 0);
 }
 
 function toKeywordResult(candidate: ComposedWord): KeywordResult {

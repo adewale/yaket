@@ -22,9 +22,10 @@ export class ComposedWord {
   h = 1;
 
   /**
-   * Creates a composed-word candidate from token-tag-term tuples.
+   * Creates a composed-word candidate from token-tag-term tuples. With
+   * `boundPenalties`, interior stopwords cannot make the score zero or negative.
    */
-  constructor(terms: NormalizedCandidateTerm[]) {
+  constructor(terms: NormalizedCandidateTerm[], private readonly boundPenalties = false) {
     if (terms.length === 0 || !terms.some(([, , term]) => term != null)) {
       throw new TypeError("ComposedWord requires at least one candidate term that exists in the document term index");
     }
@@ -98,7 +99,8 @@ export class ComposedWord {
   computeH(features?: readonly FeatureName[] | null, isVirtual = this.tf === 0): number {
     let sumH = 0;
     let prodH = 1;
-    let remainingOffset = 1;
+    const limit = this.boundPenalties ? 1 : Infinity;
+    let remainingOffset = limit;
 
     for (let index = 0; index < this.terms.length; index += 1) {
       const termBase = this.terms[index]!;
@@ -114,8 +116,8 @@ export class ComposedWord {
         // occurrence. Bound each conditional probability individually.
         const left = this.terms[index - 1];
         const right = this.terms[index + 1];
-        const probT1 = left?.tf ? Math.min(1, termBase.g.getWeight(left.id, termBase.id) / left.tf) : 0;
-        const probT2 = right?.tf ? Math.min(1, termBase.g.getWeight(termBase.id, right.id) / right.tf) : 0;
+        const probT1 = left?.tf ? Math.min(limit, termBase.g.getWeight(left.id, termBase.id) / left.tf) : 0;
+        const probT2 = right?.tf ? Math.min(limit, termBase.g.getWeight(termBase.id, right.id) / right.tf) : 0;
         const penalty = 1 - probT1 * probT2;
         prodH *= 1 + penalty;
 
@@ -137,7 +139,10 @@ export class ComposedWord {
       tfUsed = tfs.length === 0 ? 1 : tfs.reduce((sum, value) => sum + value, 0) / tfs.length;
     }
 
-    const score = prodH / ((sumH + 1) * tfUsed);
+    const denominator = (sumH + 1) * tfUsed;
+    // NumPy gives infinity here. This finite value also ranks last.
+    if (denominator === 0 && prodH > 0 && !this.boundPenalties) return Number.MAX_VALUE;
+    const score = prodH / denominator;
     if (!Number.isFinite(score)) {
       throw new RangeError("Composed keyword score must be finite. Check term scores and frequencies.");
     }

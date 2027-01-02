@@ -123,7 +123,7 @@ const DOCUMENT_OPTION_KEYS = {
   sentenceSplitter: true, tokenizer: true, stopwordProvider: true,
   dedupStrategy: true, similarityCache: true, lemmatizer: true,
   candidateNormalizer: true, singleWordScorer: true, multiWordScorer: true,
-  keywordScorer: true, candidateFilter: true, includeTitleInText: true,
+  keywordScorer: true, candidateFilter: true, includeTitleInText: true, improvements: true,
   beforeExtractText: true, afterExtractKeywords: true,
 } satisfies Record<keyof DocumentExtractionOptions, true>;
 

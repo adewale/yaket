@@ -34,15 +34,34 @@ export function getStopwordText(language: string): string {
 
 /**
  * Loads a stopword set for the requested language.
+ *
+ * Like Python YAKE, this keeps stray spaces in the bundled lists. Entries such
+ * as the Italian "città " therefore never match a word.
  */
 export function loadStopwords(language = "en"): Set<string> {
-  return new Set(
-    getStopwordText(language)
-      .split("\n")
-      .map((value) => value.trim().toLowerCase())
-      .filter((value) => value.length > 0),
-  );
+  return new Set(getStopwordText(language).toLowerCase().split("\n").filter((value) => value.length > 0));
 }
+
+/**
+ * Characters that Python YAKE reads wrongly because it decodes these lists as
+ * Latin-1, and the letters that the files contain.
+ */
+const MISREAD_LETTERS: Readonly<Record<string, readonly [read: string, actual: string]>> = {
+  // Windows-1257
+  lt: ["\xe0\xe1\xe8\xeb\xf0\xf8\xfb\xfe", "ąįčėšųūž"],
+  // Windows-1250
+  sk: ["\x9a\x9d\x9e\xe8\xef\xf2", "šťžčďň"],
+};
+
+/** @internal Bundled stopwords without stray spaces and misread letters. */
+export const improvedStopwordProvider: StopwordProvider = {
+  load(language) {
+    const [read, actual] = MISREAD_LETTERS[languageKey(language)] ?? ["", ""];
+    const words = [...loadStopwords(language)]
+      .map((word) => word.replace(/\P{ASCII}/gu, (char) => actual[read.indexOf(char)] ?? char).trim());
+    return new Set(words.filter((word) => word.length > 0));
+  },
+};
 
 /**
  * Creates a stopword set with optional additions, removals, or replacement.

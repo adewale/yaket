@@ -2,12 +2,12 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { benchmarkPython } from "../scripts/python-yake.js";
-import { extractKeywords, getStopwordText, supportedLanguages } from "../src/index.js";
+import { extractKeywords, supportedLanguages } from "../src/index.js";
 import { compareRankings, multilingualCases } from "./fixtures/multilingual.js";
 import { hasPythonReference } from "./helpers/python-reference.js";
 
 describe.skipIf(!hasPythonReference)("live multilingual parity", () => {
-  it("matches every returned keyword, position, and score with identical stopword rules", () => {
+  it("matches every returned keyword, position, and score with default options", () => {
     const upstream = benchmarkPython(multilingualCases);
     let matchedPositions = 0;
     let sharedKeywords = 0;
@@ -25,14 +25,7 @@ describe.skipIf(!hasPythonReference)("live multilingual parity", () => {
       matchedPositions += sameRank;
       sharedKeywords += shared;
 
-      // Python preserves the space in the Italian stopword "città ". Yaket trims
-      // it, changing frequency statistics in this document but none of the ranks.
-      // Compare scores under the same stopword policy while testing default ranks above.
-      const scored = name === "it-capital-city"
-        ? extractKeywords(text, { ...options, stopwords: getStopwordText(language).split("\n") })
-        : actual;
-      expect(scored.map(([keyword]) => keyword), name).toEqual(pythonKeywords);
-      for (const [rank, [keyword, score]] of scored.entries()) {
+      for (const [rank, [keyword, score]] of actual.entries()) {
         expect(Math.abs(score - reference[rank]![1]), `${name}: ${keyword}`).toBeLessThanOrEqual(1e-12);
       }
     }

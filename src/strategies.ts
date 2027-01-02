@@ -2,6 +2,7 @@ import type { ComposedWord } from "./ComposedWord.js";
 import type { FeatureName } from "./features.js";
 import type { SingleWord } from "./SingleWord.js";
 import { loadStopwords } from "./stopwords.js";
+import { tokenizeWeb } from "./segtok.js";
 import { splitSentences, tokenizeWords } from "./utils.js";
 
 /**
@@ -160,4 +161,10 @@ export const defaultStopwordProvider: StopwordProvider = {
 export const defaultTextProcessor: TextProcessor = {
   splitSentences,
   tokenizeWords,
+};
+
+/** @internal Used with the `improvements` option. */
+export const improvedTextProcessor: TextProcessor = {
+  splitSentences,
+  tokenizeWords: (text) => tokenizeWeb(text, true),
 };

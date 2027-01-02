@@ -17,13 +17,13 @@ describe("YAKE feature-filter option", () => {
   it("keeps all feature subsets finite and positive, even without a denominator feature", () => {
     for (let mask = 0; mask < 2 ** VALID_FEATURE_NAMES.length; mask += 1) {
       const features = VALID_FEATURE_NAMES.filter((_, index) => (mask & (1 << index)) !== 0);
-      const entries = extractKeywords("data science", { features });
+      const entries = extractKeywords("data science", { features, improvements: true });
       expect(entries).toHaveLength(3);
       for (const [, score] of entries) {
         expect(Number.isFinite(score) && score > 0, JSON.stringify(features)).toBe(true);
       }
     }
-    expect(extractKeywords("data science", { features: [] })).toEqual([
+    expect(extractKeywords("data science", { features: [], improvements: true })).toEqual([
       ["data science", 1 / 3], ["data", 1 / 2], ["science", 1 / 2],
     ]);
   });
@@ -36,7 +36,7 @@ describe("YAKE feature-filter option", () => {
       fc.subarray([...VALID_FEATURE_NAMES]),
       (words, n, windowSize, features) => {
         const input = ["alpha", "and", "beta", "and", ...words, "beta"].join(" ");
-        const entries = extractKeywords(input, { n, windowSize, features, top: 200, dedupLim: 1 });
+        const entries = extractKeywords(input, { n, windowSize, features, top: 200, dedupLim: 1, improvements: true });
         expect(entries.length).toBeGreaterThanOrEqual(2);
         expect(entries.every(([, score]) => Number.isFinite(score) && score > 0)).toBe(true);
       },
@@ -48,7 +48,7 @@ describe("YAKE feature-filter option", () => {
     ["data and science and technology", { windowSize: 4 }, "data and science"],
     ["theory of the mind, theory, mind, theory, mind, theory, mind.", { n: 4 }, "theory of the mind"],
   ] as const)("avoids zero and negative scores in %s", (input, options, phrase) => {
-    const entry = extractKeywords(input, options).find(([keyword]) => keyword === phrase);
+    const entry = extractKeywords(input, { ...options, improvements: true }).find(([keyword]) => keyword === phrase);
     expect(entry?.[1]).toBeGreaterThan(0);
     expect(Number.isFinite(entry?.[1])).toBe(true);
   });

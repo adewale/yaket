@@ -3,7 +3,7 @@
 Yaket matched **350/350 keywords** and **350/350 positions** against Python YAKE `f7944f645106d8c37c6999a1ba66d222f215a151`.
 The [corpus](../../test/fixtures/multilingual.ts) contains 32 documents in 9 languages. It uses up to three words per keyword, default deduplication and the top ten results except for the longer Portuguese sample, which uses forty.
 
-Both systems use their default stopwords. The Italian capital-city sample has a score difference because Python retains a trailing space in the stopword entry for `città` and Yaket trims it.
+Both systems use their default stopwords.
 
 The prefix counts uninterrupted matches starting at rank one. The last column compares scores for shared keywords regardless of rank.
 
@@ -19,7 +19,7 @@ The prefix counts uninterrupted matches starting at rank one. The last column co
 | es-capital-city | es | 10/10 | 10/10 | 10 | 0.00e+0 |
 | es-cloud-platform | es | 10/10 | 10/10 | 10 | 5.55e-17 |
 | it-ai-paragraph | it | 10/10 | 10/10 | 10 | 1.39e-17 |
-| it-capital-city | it | 10/10 | 10/10 | 10 | 8.36e-3 |
+| it-capital-city | it | 10/10 | 10/10 | 10 | 0.00e+0 |
 | it-indexing | it | 10/10 | 10/10 | 10 | 6.94e-18 |
 | pt-ai-paragraph | pt | 10/10 | 10/10 | 10 | 2.78e-17 |
 | pt-capital-city | pt | 10/10 | 10/10 | 10 | 1.39e-17 |

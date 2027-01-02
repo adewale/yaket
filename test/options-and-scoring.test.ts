@@ -49,7 +49,6 @@ describe("canonical options surface", () => {
       language: "en",
       n: 1,
       top: 3,
-      dedupLim: 1,
     });
 
     expect(result[0]?.keyword).toBe("Kaggle");

@@ -57,9 +57,16 @@ describe("document pipeline helpers", () => {
       title: "Cloudflare Workers",
       body: "Search indexing improves relevance.",
       language: "en",
-    }, { top: 10, n: 2, includeTitleInText: true });
+    }, { top: 10, n: 2, includeTitleInText: true, improvements: true });
 
     expect(result.keywords.some((item) => item.normalizedKeyword === "workers search")).toBe(false);
+  });
+
+  it("joins title and body by default, as Python does with lines of text", () => {
+    const document = { id: "doc-joined", title: "Cloudflare Workers", body: "Search indexing improves relevance." };
+    const { keywords } = extractFromDocument(document, { top: 10, n: 2 });
+
+    expect(keywords.map((item) => item.normalizedKeyword)).toContain("workers search");
   });
 
   it("supports includeTitleInText=false and language option precedence", () => {
@@ -83,6 +90,7 @@ describe("document pipeline helpers", () => {
     }, {
       top: 10,
       n: 2,
+      improvements: true,
       beforeExtractText(text) {
         return `${text}\n\nEdge runtime diagnostics improve visibility.`;
       },

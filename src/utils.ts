@@ -51,12 +51,12 @@ export function splitSentences(text: string): string[] {
 }
 
 /**
- * Whether YAKE drops a token such as "'s". Like upstream, this covers only the
- * ASCII apostrophe: a curly "’s" stays in the text.
+ * Whether YAKE drops a token such as "'s". Upstream only recognizes the ASCII
+ * apostrophe and keeps a curly "’s" in the text.
  * @internal
  */
-export function isDetachedSuffix(token: string): boolean {
-  return token.length > 1 && token.startsWith("'");
+export function isDetachedSuffix(token: string, curly = false): boolean {
+  return token.length > 1 && (token.startsWith("'") || (curly && token.startsWith("’")));
 }
 
 /**

@@ -181,7 +181,7 @@ describe("document pipeline invariants", () => {
       const docs = bodies.map((text, i) => ({
         id: String(i), title: "Cloudflare Workers", body: text + " hidden", language: i % 2 ? "de" : "en",
       }));
-      const options = () => ({ n: 2, top: 20, dedupLim: 1, stopwords: stopwords() });
+      const options = () => ({ n: 2, top: 20, dedupLim: 1, stopwords: stopwords(), improvements: true });
       const expected = docs.map((doc) => extractFromDocument(doc, options()));
       for (const [i, result] of expected.entries()) {
         expect(result.keywords.map((entry) => entry.keyword).sort()).toEqual([

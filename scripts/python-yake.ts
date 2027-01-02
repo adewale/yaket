@@ -10,6 +10,7 @@ interface PythonSample {
   dedupLim?: number;
   dedupFunc?: string;
   windowSize?: number;
+  features?: readonly string[] | null;
 }
 
 interface PythonMeasurement {
@@ -20,12 +21,14 @@ interface PythonMeasurement {
 const script = `
 import json, sys, time, yake
 samples = json.load(sys.stdin)
+# YAKE prints a warning when a stopword list is not UTF-8.
+output, sys.stdout = sys.stdout, sys.stderr
 yake.KeywordExtractor().extract_keywords('Warm up Python extraction.')
 for sample in samples:
     start = time.perf_counter()
     keywords = yake.KeywordExtractor(**sample['options']).extract_keywords(sample['text'])
     elapsed = (time.perf_counter() - start) * 1000
-    print(json.dumps(dict(keywords=keywords, durationMs=elapsed), allow_nan=False))
+    print(json.dumps(dict(keywords=keywords, durationMs=elapsed), allow_nan=False), file=output)
 `;
 
 /** One interpreter per batch. Only construction and extraction are timed inside Python. */
@@ -40,6 +43,7 @@ export function benchmarkPython(samples: readonly PythonSample[]): PythonMeasure
       dedup_lim: sample.dedupLim ?? 0.9,
       dedup_func: sample.dedupFunc ?? "seqm",
       window_size: sample.windowSize ?? 1,
+      features: sample.features ?? null,
     },
   }));
   const run = spawnSync("python3", ["-c", script], {

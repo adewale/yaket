@@ -4,7 +4,7 @@ import type { FeatureName } from "./features.js";
 import { DirectedGraph } from "./graph.js";
 import { SingleWord } from "./SingleWord.js";
 import type { CandidateNormalizer, Lemmatizer, MultiWordScorer, SingleWordScorer, TextProcessor } from "./strategies.js";
-import { defaultTextProcessor } from "./strategies.js";
+import { defaultTextProcessor, improvedTextProcessor } from "./strategies.js";
 import { DEFAULT_EXCLUDE, getTag, isDetachedSuffix, preFilter } from "./utils.js";
 
 type BlockWord = [tag: string, word: string, term: SingleWord, normalizedWord: string];
@@ -20,6 +20,7 @@ interface DataCoreConfig {
   singleWordScorer?: SingleWordScorer | null;
   multiWordScorer?: MultiWordScorer | null;
   language?: string;
+  improvements?: boolean;
 }
 
 export class DataCore {
@@ -38,6 +39,7 @@ export class DataCore {
   readonly singleWordScorer: SingleWordScorer | null;
   readonly multiWordScorer: MultiWordScorer | null;
   readonly language: string;
+  readonly improvements: boolean;
 
   numberOfSentences = 0;
   numberOfWords = 0;
@@ -55,7 +57,8 @@ export class DataCore {
     this.exclude = config.exclude ?? DEFAULT_EXCLUDE;
     this.tagsToDiscard = config.tagsToDiscard ?? new Set(["u", "d"]);
     this.stopwordSet = stopwordSet;
-    this.textProcessor = config.textProcessor ?? defaultTextProcessor;
+    this.improvements = config.improvements ?? false;
+    this.textProcessor = config.textProcessor ?? (this.improvements ? improvedTextProcessor : defaultTextProcessor);
     this.lemmatizer = config.lemmatizer ?? null;
     this.candidateNormalizer = config.candidateNormalizer ?? null;
     this.singleWordScorer = config.singleWordScorer ?? null;
@@ -90,7 +93,7 @@ export class DataCore {
    */
   tryBuildCandidate(candidateString: string): ComposedWord | null {
     const tokenizedWords = this.textProcessor.tokenizeWords(candidateString)
-      .filter((token) => token.length > 0 && !isDetachedSuffix(token));
+      .filter((token) => token.length > 0 && !isDetachedSuffix(token, this.improvements));
 
     const candidateTerms: NormalizedCandidateTerm[] = [];
     for (const [index, word] of tokenizedWords.entries()) {
@@ -109,7 +112,7 @@ export class DataCore {
       return null;
     }
 
-    return new ComposedWord(candidateTerms);
+    return new ComposedWord(candidateTerms, this.improvements);
   }
 
   /**
@@ -220,9 +223,11 @@ export class DataCore {
    */
   getTerm(strWord: string, saveNonSeen = true, normalized = false): SingleWord {
     let uniqueTerm = normalized ? strWord.toLowerCase() : this.normalizeTerm(strWord);
-    // An explicit stopword such as "does" must never claim the content
-    // word's key ("doe") just because it happens to occur first.
-    if (uniqueTerm.endsWith("s") && !this.stopwordSet.has(uniqueTerm) && [...uniqueTerm].length > 3) {
+    if (this.improvements) uniqueTerm = uniqueTerm.replaceAll("’", "'");
+    const isExplicitStopword = this.stopwordSet.has(uniqueTerm);
+    // In Python, the stopword "does" and the noun "doe" share a term, and the
+    // first of them decides whether both count as stopwords.
+    if (uniqueTerm.endsWith("s") && !(this.improvements && isExplicitStopword) && [...uniqueTerm].length > 3) {
       uniqueTerm = uniqueTerm.slice(0, -1);
     }
 
@@ -236,7 +241,7 @@ export class DataCore {
       simpleUniqueTerm = simpleUniqueTerm.replaceAll(punctuation, "");
     }
 
-    const isStopword = this.stopwordSet.has(uniqueTerm) || [...simpleUniqueTerm].length < 3;
+    const isStopword = isExplicitStopword || this.stopwordSet.has(uniqueTerm) || [...simpleUniqueTerm].length < 3;
     const term = new SingleWord(uniqueTerm, this.terms.size, this.g);
     term.stopword = isStopword;
 
@@ -282,7 +287,7 @@ export class DataCore {
       const tokens = this.textProcessor.tokenizeWords(sentence).filter((token) => token.length > 0);
       // As upstream, a sentence that only holds dropped tokens still counts.
       if (tokens.length > 0) {
-        this.sentencesStr.push(tokens.filter((token) => !isDetachedSuffix(token)));
+        this.sentencesStr.push(tokens.filter((token) => !isDetachedSuffix(token, this.improvements)));
       }
     }
 
@@ -358,13 +363,13 @@ export class DataCore {
 
   private generateCandidates(term: [tag: string, word: string], normalizedWord: string, termObj: SingleWord, blockOfWordObj: BlockWord[], n: number, sentenceId: number): void {
     const candidate: NormalizedCandidateTerm[] = [[term[0], term[1], termObj, normalizedWord]];
-    this.addOrUpdateComposedWord(new ComposedWord(candidate), sentenceId);
+    this.addOrUpdateComposedWord(new ComposedWord(candidate, this.improvements), sentenceId);
 
     const start = Math.max(0, blockOfWordObj.length - (n - 1));
     for (let index = blockOfWordObj.length - 1; index >= start; index -= 1) {
       candidate.push(blockOfWordObj[index]!);
       this.freqNs[candidate.length] = (this.freqNs[candidate.length] ?? 0) + 1;
-      this.addOrUpdateComposedWord(new ComposedWord([...candidate].reverse()), sentenceId);
+      this.addOrUpdateComposedWord(new ComposedWord([...candidate].reverse(), this.improvements), sentenceId);
     }
   }
 

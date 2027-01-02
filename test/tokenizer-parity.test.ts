@@ -27,7 +27,7 @@ describe("tokenizer and sentence splitting parity", () => {
       (body, gap) => {
         expect(splitSentences(`Workers${gap}${body}`)).toEqual(["Workers", body]);
         expect(splitSentences(preFilter(`Workers${gap}${body}`))).toEqual(["Workers", body]);
-        const { keywords } = extractFromDocument({ id: "doc", title: "Workers", body }, { n: 2, stopwords: [] });
+        const { keywords } = extractFromDocument({ id: "doc", title: "Workers", body }, { n: 2, stopwords: [], improvements: true });
         expect(keywords.map((entry) => entry.keyword).sort()).toEqual(["Workers", body].sort());
         expect(keywords.find((entry) => entry.keyword === body)?.sentenceIds).toEqual([1]);
       },

@@ -189,49 +189,72 @@ const SPACES = new RegExp(`[${S}]+`, "u");
 const HYPHENATED_LINEBREAK = new RegExp(
   String.raw`(${ALNUM}[${HYPHENS}])[\p{Zs}\t]*(?:\r\n|\n|\r|\u2028)[\p{Zs}\t]*(${ALNUM})`, "gu",
 );
-const WORD = new RegExp(`((?:${[
-  String.raw`${ALNUM}\.(?!\.\.)`,
-  `${ALNUM},(?=${ALNUM})`,
-  String.raw`[\p{Nd}\p{Nl}]:(?=[\p{Nd}\p{Nl}])`,
-  `${ALNUM}${APOSTROPHE}?[${HYPHENS}](?=${ALNUM})`,
-  `${APOSTROPHE}(?!${APOSTROPHE})`,
-  `${ALNUM}'(?=${ALNUM})`,
-  "s'$",
-  // Units such as km².
-  String.raw`${BOUNDARY}[yzafpn\u00B5mcdhkMGTPEZY]?[${LETTERS}]{1,3}\u207B?[\u00B9\u00B2\u00B3]$`,
-  // Formulas such as H₂SO₄. The bound, which segtok lacks, keeps failed matches linear.
-  String.raw`${BOUNDARY}(?:[A-Z][a-z]?|[\)\]]){1,100}[\u2080-\u2089]+(?:[\u00B2\u00B3]?[\u207A\u207B])?`,
-  ALNUM,
-].join("|")})+)`, "u");
-const WORD_START = new RegExp(`^${WORD.source}`, "u");
-const APOSTROPHE_START = new RegExp(`^${APOSTROPHE}`, "u");
-const CONTRACTION = new RegExp(
-  `^${ALNUM}+(?:[${HYPHENS}]${ALNUM}+)*[${APOSTROPHES}](?:d|ll|m|re|s|t|ve)$`, "u",
-);
 
-/** segtok's `web_tokenizer` followed by `split_contractions`. */
-export function tokenizeWeb(text: string): string[] {
+interface WordRules {
+  word: RegExp;
+  wordStart: RegExp;
+  contraction: RegExp;
+}
+
+/**
+ * @param letter A letter or number.
+ * @param loose Apostrophes that may occur anywhere in a word.
+ * @param strict Apostrophes that must join two letters or follow a final "s".
+ */
+function wordRules(letter: string, loose: string, strict: string): WordRules {
+  const word = `((?:${[
+    String.raw`${letter}\.(?!\.\.)`,
+    `${letter},(?=${ALNUM})`,
+    String.raw`[\p{Nd}\p{Nl}]:(?=[\p{Nd}\p{Nl}])`,
+    `${letter}${APOSTROPHE}?[${HYPHENS}](?=${ALNUM})`,
+    `${loose}(?!${loose})`,
+    `${letter}${strict}(?=${ALNUM})`,
+    `s${strict}$`,
+    // Units such as km².
+    String.raw`${BOUNDARY}[yzafpn\u00B5mcdhkMGTPEZY]?[${LETTERS}]{1,3}\u207B?[\u00B9\u00B2\u00B3]$`,
+    // Formulas such as H₂SO₄. The bound, which segtok lacks, keeps failed matches linear.
+    String.raw`${BOUNDARY}(?:[A-Z][a-z]?|[\)\]]){1,100}[\u2080-\u2089]+(?:[\u00B2\u00B3]?[\u207A\u207B])?`,
+    letter,
+  ].join("|")})+)`;
+  return {
+    word: new RegExp(word, "u"),
+    wordStart: new RegExp(`^${word}`, "u"),
+    contraction: new RegExp(`^(?:${letter})+(?:[${HYPHENS}](?:${letter})+)*[${APOSTROPHES}](?:d|ll|m|re|s|t|ve)$`, "u"),
+  };
+}
+
+const SEGTOK_RULES = wordRules(ALNUM, APOSTROPHE, "'");
+// Combining marks belong to their letter, and a curly apostrophe works like a straight one.
+const IMPROVED_RULES = wordRules(String.raw`${ALNUM}\p{M}*`, String.raw`[\u00B4\u02B9\u02BC\u2032]`, "['’]");
+const APOSTROPHE_START = new RegExp(`^${APOSTROPHE}`, "u");
+
+/**
+ * segtok's `web_tokenizer` followed by `split_contractions`. With `improved`,
+ * it departs from segtok where `docs/improvements.md` says so.
+ */
+export function tokenizeWeb(text: string, improved = false): string[] {
+  const rules = improved ? IMPROVED_RULES : SEGTOK_RULES;
   const tokens: string[] = [];
   let position = 0;
-  for (const [start, end] of findAddresses(text)) {
-    for (const token of tokenizeSpan(unescapeHtml(text.slice(position, start)))) tokens.push(token);
+  for (const [start, end] of improved ? findCommonAddresses(text) : findAddresses(text)) {
+    for (const token of tokenizeSpan(unescapeHtml(text.slice(position, start)), rules)) tokens.push(token);
     tokens.push(text.slice(start, end));
     position = end;
   }
-  for (const token of tokenizeSpan(unescapeHtml(text.slice(position)))) tokens.push(token);
-  return tokens.flatMap(splitContraction);
+  for (const token of tokenizeSpan(unescapeHtml(text.slice(position)), rules)) tokens.push(token);
+  return tokens.flatMap((token) => rules.contraction.test(token) ? splitContraction(token) : [token]);
 }
 
 /** segtok's `word_tokenizer`. */
-function tokenizeSpan(text: string): string[] {
+function tokenizeSpan(text: string, { word, wordStart }: WordRules): string[] {
   const tokens = text.replace(HYPHENATED_LINEBREAK, "$1$2").split(SPACES)
-    .flatMap((span) => span.split(WORD)).filter((token) => token.length > 0);
+    .flatMap((span) => span.split(word)).filter((token) => token.length > 0);
 
   // Separate the sentence terminal from one of the last three tokens.
   for (let index = tokens.length - 1; index >= Math.max(0, tokens.length - 3); index -= 1) {
     const token = tokens[index]!;
     const hasTerminal = [...token].some((char) => TERMINALS.includes(char));
-    if (!hasTerminal && (!WORD_START.test(token) || APOSTROPHE_START.test(token))) continue;
+    if (!hasTerminal && (!wordStart.test(token) || APOSTROPHE_START.test(token))) continue;
 
     if (hasTerminal && token.length > 1 && token !== "...") {
       if (TERMINALS.includes(token.at(-1)!)) tokens.splice(index, 1, token.slice(0, -1), token.at(-1)!);
@@ -248,7 +271,6 @@ function tokenizeSpan(text: string): string[] {
 }
 
 function splitContraction(token: string): string[] {
-  if (!CONTRACTION.test(token)) return [token];
   // Some apostrophes are also letters, so a token can hold several.
   const parts: string[] = [];
   let suffix = token;
@@ -273,6 +295,18 @@ const ADDRESS_START = new RegExp(String.raw`^[${S}<"'(\[{]$`, "u");
 const ADDRESS_END = new RegExp(String.raw`^[${S}>"')\]}]$`, "u");
 const SCHEME_CHAR = /^[A-z]$/u;
 const LOCAL_CHAR = new RegExp(String.raw`^[${W}.#$%&'*+\/=!?^` + "`" + String.raw`\{\|\}~\-]$`, "u");
+
+// A scheme or "www.", then everything up to the last character that is not punctuation.
+const COMMON_ADDRESS = new RegExp([
+  String.raw`(?<![${W}])(?:[A-Za-z][A-Za-z\d+.\-]{0,30}:\/\/|[Ww]{3}\.)[^${S}<>"'“”’«»]*[^${S}<>"'“”’«»\p{P}]\/?`,
+  // The bounds keep failed matches linear.
+  String.raw`(?<![${W}.%+\-])[\p{L}\p{Nd}][${W}.%+\-]{0,63}@(?:[\p{L}\p{Nd}\-]{1,63}\.){1,8}\p{L}{2,}`,
+].join("|"), "gu");
+
+/** Finds addresses as people write them: without a scheme, or before punctuation. */
+function* findCommonAddresses(text: string): Generator<[start: number, end: number]> {
+  for (const match of text.matchAll(COMMON_ADDRESS)) yield [match.index, match.index + match[0].length];
+}
 
 /**
  * Finds the spans that segtok's `web_tokenizer` keeps whole. Its single pattern

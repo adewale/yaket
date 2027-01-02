@@ -104,6 +104,7 @@ Common options:
 | `dedupFunc` | dedup function (`seqm`, `levs`, `jaro`) | `seqm` |
 | `dedupLim` | dedup threshold | `0.9` |
 | `windowSize` | co-occurrence window | `1` |
+| `improvements` | fix [known mistakes of Python YAKE](docs/improvements.md), such as headings that run into the text below | `false` |
 | `stopwords` | explicit stopword override, as an iterable or newline-separated string | bundled set for `language` |
 
 For the complete public API, see `docs/api-reference.md`.
@@ -374,6 +375,7 @@ Supported flags:
 - `--dedup-lim`
 - `--window-size`
 - `--top`
+- `--improvements`
 - `--verbose`
 - `--help`
 
@@ -461,9 +463,9 @@ npm run benchmark
 
 ## Limitations
 
-- Sentence and word splitting follow the rules of `segtok`, but Yaket keeps paragraphs apart where Python YAKE joins them. See [known differences](docs/algorithm-drift.md).
+- By default Yaket reproduces Python YAKE's mistakes. Set `improvements: true` to [fix them](docs/improvements.md). A few [known differences](docs/algorithm-drift.md) remain.
 - Dedup `seqm` behavior is still approximate rather than a byte-for-byte Python clone.
-- Yaket bundles 34 stopword languages. The [32-document benchmark](docs/benchmarks/multilingual.md) checks all 350 requested positions in nine languages. Default Italian stopword trimming affects scores. See [known differences](docs/algorithm-drift.md).
+- Yaket bundles 34 stopword languages. The [32-document benchmark](docs/benchmarks/multilingual.md) checks all 350 requested positions in nine languages.
 - Bobbin adapter validation now covers the Bobbin YAKE, topic-extractor, topic-system, and extraction-quality tests in the reference Bobbin checkout, but that validation still needs to be kept current as Bobbin evolves.
 
 ## Comparison To Alternatives
@@ -473,7 +475,7 @@ npm run benchmark
 | TF-IDF | simple, cheap, corpus-aware | less phrase-aware and less YAKE-like on single documents |
 | RAKE | simple phrase extraction | weaker local-feature scoring and usually cruder ranking |
 | KeyBERT | embedding-based semantic relevance | larger dependency/runtime cost and often slower |
-| Yaket | deterministic YAKE-style local-feature extraction in JS | differs from upstream Python YAKE at paragraph boundaries and in some heuristic edge cases |
+| Yaket | deterministic YAKE-style local-feature extraction in JS | differs from upstream Python YAKE in a few rare edge cases |
 
 For a concrete checked-in comparison, see the Komoroske benchmark report.
 
@@ -532,7 +534,6 @@ Actions job summary.
 
 - If you need corpus-wide topic modeling rather than single-document keyword extraction.
 - If you need production-grade lemmatization out of the box today.
-- If multi-paragraph text must give exactly the keywords of Python YAKE. Replace newlines with spaces first to get them.
 
 ## License
 

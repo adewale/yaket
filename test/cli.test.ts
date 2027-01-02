@@ -44,6 +44,15 @@ describe("cli", () => {
     expect(JSON.parse(stdout.join(""))).toEqual([["quick test", 0.1]]);
   });
 
+  it("turns improvements on only when asked", () => {
+    const seen: unknown[] = [];
+    for (const flags of [[], ["--improvements"]]) {
+      runCli(["-ti", "text", ...flags], { extract: (_text, options) => (seen.push(options.improvements), []), stdout: () => {} });
+    }
+    expect(seen).toEqual([undefined, true]);
+    expect(parseCliArgs(["--improvements=no"]).parseErrors).not.toEqual([]);
+  });
+
   it.each(["-ti", "-i", "-l", "-df"])("reports a missing value for %s", (flag) => {
     expect(parseCliArgs([flag]).parseErrors).toEqual([`${flag} requires a value`]);
   });
@@ -107,11 +116,13 @@ describe("cli", () => {
       "--dedup-lim", "0.9",
       "--window-size", "2",
       "--top", "5",
+      "--improvements",
       "--verbose",
       "--help",
     ]);
 
     expect(args).toEqual({
+      improvements: true,
       textInput: "hello world",
       inputFile: "input.txt",
       language: "en",

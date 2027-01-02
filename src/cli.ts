@@ -14,6 +14,7 @@ export interface CliArgs {
   dedupLim?: number;
   windowSize?: number;
   top?: number;
+  improvements: boolean;
   verbose: boolean;
   help: boolean;
   parseErrors: string[];
@@ -30,6 +31,7 @@ const VALID_DEDUP_FUNCTIONS = new Set(["levs", "jaro", "seqm"]);
 
 export function parseCliArgs(argv: string[]): CliArgs {
   const result: CliArgs = {
+    improvements: false,
     verbose: false,
     help: false,
     parseErrors: [],
@@ -42,7 +44,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
     const inline = equals >= 0;
     const next = inline ? token.slice(equals + 1) : argv[index + 1];
 
-    if (inline && (arg === "--help" || arg === "--verbose")) {
+    if (inline && (arg === "--help" || arg === "--verbose" || arg === "--improvements")) {
       result.parseErrors.push(`${arg} does not accept a value`);
       continue;
     }
@@ -79,6 +81,9 @@ export function parseCliArgs(argv: string[]): CliArgs {
       case "-t":
       case "--top":
         index += assignNumberArg(result, arg, next, "top", inline);
+        break;
+      case "--improvements":
+        result.improvements = true;
         break;
       case "-v":
       case "--verbose":
@@ -138,7 +143,7 @@ export function formatCliOutput(keywords: KeywordScore[], verbose: boolean): str
 }
 
 export function helpText(): string {
-  return "Usage: yaket [OPTIONS]\n\nOptions:\n  -ti, --text-input TEXT     Input text\n  -i, --input-file TEXT      Input file\n  -l, --language TEXT        Language\n  -n, --ngram-size INTEGER   Max size of the ngram\n  -df, --dedup-func TEXT     Deduplication function (levs|jaro|seqm)\n  -dl, --dedup-lim FLOAT     Deduplication limit\n  -ws, --window-size INT     Window size\n  -t, --top INTEGER          Number of keywords to extract\n  -v, --verbose              Print keyword-score pairs as JSON\n  --help                     Show this message\n\nUse --text-input=TEXT for literal text starting with a dash.\n";
+  return "Usage: yaket [OPTIONS]\n\nOptions:\n  -ti, --text-input TEXT     Input text\n  -i, --input-file TEXT      Input file\n  -l, --language TEXT        Language\n  -n, --ngram-size INTEGER   Max size of the ngram\n  -df, --dedup-func TEXT     Deduplication function (levs|jaro|seqm)\n  -dl, --dedup-lim FLOAT     Deduplication limit\n  -ws, --window-size INT     Window size\n  -t, --top INTEGER          Number of keywords to extract\n  --improvements             Fix known problems of Python YAKE (docs/improvements.md)\n  -v, --verbose              Print keyword-score pairs as JSON\n  --help                     Show this message\n\nUse --text-input=TEXT for literal text starting with a dash.\n";
 }
 
 export function runCli(argv: string[], deps: Partial<CliDeps> = {}): number {
@@ -190,6 +195,9 @@ function cliOptions(args: CliArgs): KeywordExtractorOptions {
   }
   if (args.top !== undefined) {
     options.top = args.top;
+  }
+  if (args.improvements) {
+    options.improvements = true;
   }
   return options;
 }

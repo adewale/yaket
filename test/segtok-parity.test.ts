@@ -63,19 +63,18 @@ describe.skipIf(!hasPythonReference)("segtok parity", () => {
     }), { numRuns: 8 });
   }, 60_000);
 
-  it("returns Python's keywords in Python's order for prose with links, initials and contractions", () => {
+  it("returns Python's keywords in Python's order for paragraphs with links, initials and contractions", () => {
     const noise = [
       "https://x.org/a_b?c=d", "joe@x.org", "www.foo.com/bar", "4chan", "5G", "don’t", "can't", "team’s", "J. K. Rowling",
       "George W. Bush", "etc.", "No. 5", "the answer is no.", "AT&amp;T", "km²", "(see Fig. 2)", "“Quoted text.”", "Москва",
     ];
-    // Yaket trims the bundled Italian stopwords (docs/algorithm-drift.md).
-    const sources = multilingualCases.filter(({ language }) => language !== "it");
-    const samples = sources.flatMap(({ text, language }, source) => [0, 1, 2].map((variant) => {
-      const tokens = text.replace(/\s+/gu, " ").split(" ").slice(0, 150);
+    const options = [{}, { n: 4, windowSize: 3 }, { n: 2, windowSize: 2, dedupLim: 1 }];
+    const samples = multilingualCases.flatMap(({ text, language }, source) => [0, 1, 2].map((variant) => {
+      const tokens = text.split(/(?<=\s)(?=\S)/u).slice(0, 150);
       for (let count = 0; count < 5; count += 1) {
-        tokens.splice((source * 31 + variant * 47 + count * 29) % tokens.length, 0, noise[(source + variant * 5 + count) % noise.length]!);
+        tokens.splice((source * 31 + variant * 47 + count * 29) % tokens.length, 0, `${noise[(source + variant * 5 + count) % noise.length]!}${count === 0 ? "\n\n" : " "}`);
       }
-      return { text: tokens.join(" "), language, top: 20 };
+      return { text: tokens.join(""), language, top: 20, ...options[variant] };
     }));
     for (const [index, { keywords }] of benchmarkPython(samples).entries()) {
       const { text, ...options } = samples[index]!;

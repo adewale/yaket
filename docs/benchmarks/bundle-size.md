@@ -5,7 +5,7 @@ Verified to contain no Node built-ins from the shared forbidden list (`scripts/b
 
 | Entry | Minified | Bytes | Gzipped |
 |---|---|---:|---:|
-| `src/index.ts` | yes | 163.8 KiB | 49.6 KiB |
-| `src/index.ts` | no | 207.0 KiB | 56.1 KiB |
+| `src/index.ts` | yes | 165.8 KiB | 50.4 KiB |
+| `src/index.ts` | no | 210.5 KiB | 57.2 KiB |
 
 These numbers include the 34-language bundled stopword set. The bundled stopword text is the dominant contributor; if a consumer needs a smaller edge payload they can ship a single-language `StopwordProvider` and tree-shake the rest.

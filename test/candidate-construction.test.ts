@@ -5,7 +5,7 @@ import { ComposedWord, DataCore, extractKeywordDetails } from "../src/index.js";
 
 describe("candidate construction", () => {
   it.each(["doe does", "does doe"])("keeps the stopword separate from its stem in %s", (input) => {
-    const results = extractKeywordDetails(input, { n: 1 });
+    const results = extractKeywordDetails(input, { n: 1, improvements: true });
     expect(results.map(({ keyword }) => keyword)).toEqual(["doe"]);
     expect(results[0]?.occurrences).toBe(1);
   });
@@ -13,7 +13,7 @@ describe("candidate construction", () => {
   it("keeps explicit stopwords out of content statistics regardless of input order", () => {
     fc.assert(fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 30 }), (flags) => {
       const input = flags.map((stopword) => stopword ? "cats" : "cat").join(" ");
-      const core = new DataCore(input, new Set(["cats"]), { n: 1 });
+      const core = new DataCore(input, new Set(["cats"]), { n: 1, improvements: true });
       const stops = flags.filter(Boolean).length;
       expect(core.getTerm("cat", false).tf).toBe(flags.length - stops);
       expect(core.getTerm("cats", false).tf).toBe(stops);
