@@ -101,10 +101,10 @@
       "minimatch": "^11.0.33"
     },
     "@stryker-mutator/instrumenter": {
-      "semver": "^7.8.6"
+      "semver@7": "^7.8.6"
     },
     "@stryker-mutator/typescript-checker": {
-      "semver": "^7.8.6"
+      "semver@7": "^7.8.6"
     },
     "miniflare": {
       "ws": "^8.23.4"
