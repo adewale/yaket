@@ -29,13 +29,17 @@ export class TextHighlighter {
 
   /**
    * Highlights keywords in the provided text.
+   *
+   * The text is returned without HTML escaping. Sanitize the result before
+   * assigning it to `innerHTML` if the text comes from an untrusted source.
    */
   highlight(text: string, keywords: Iterable<HighlightInput>): string {
     const matches: Array<{ start: number; end: number }> = [];
+    const covered = new Uint8Array(text.length);
 
     for (const keyword of normalizeKeywords(keywords, this.maxNgramSize)) {
-      const escaped = escapeRegExp(keyword);
-      const pattern = new RegExp(`(^|[^\\p{L}\\p{Nd}])(${escaped})(?=$|[^\\p{L}\\p{Nd}])`, "giu");
+      const escaped = keyword.split(/\s+/).map(escapeRegExp).join("\\s+");
+      const pattern = new RegExp(`(^|[^\\p{L}\\p{M}\\p{Nd}\\u200C\\u200D])(${escaped})(?=$|[^\\p{L}\\p{M}\\p{Nd}\\u200C\\u200D])`, "giu");
 
       for (const match of text.matchAll(pattern)) {
         const fullMatch = match[0];
@@ -46,10 +50,11 @@ export class TextHighlighter {
         const start = (match.index ?? 0) + fullMatch.indexOf(phrase);
         const end = start + phrase.length;
 
-        if (matches.some((existing) => rangesOverlap(existing.start, existing.end, start, end))) {
+        if (covered.subarray(start, end).includes(1)) {
           continue;
         }
 
+        covered.fill(1, start, end);
         matches.push({ start, end });
       }
     }
@@ -102,8 +107,4 @@ function toKeywordString(keyword: HighlightInput): string {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function rangesOverlap(startA: number, endA: number, startB: number, endB: number): boolean {
-  return startA < endB && startB < endA;
 }

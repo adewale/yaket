@@ -104,7 +104,7 @@ Common options:
 | `dedupFunc` | dedup function (`seqm`, `levs`, `jaro`) | `seqm` |
 | `dedupLim` | dedup threshold | `0.9` |
 | `windowSize` | co-occurrence window | `1` |
-| `stopwords` | explicit stopword iterable override | bundled set for `language` |
+| `stopwords` | explicit stopword override, as an iterable or newline-separated string | bundled set for `language` |
 
 For the complete public API, see `docs/api-reference.md`.
 
@@ -353,6 +353,9 @@ const highlighted = new TextHighlighter().highlight(
   keywords,
 );
 ```
+
+The highlighter does not escape HTML. Sanitize its output before assigning it
+to `innerHTML` when the text comes from an untrusted source.
 
 ## CLI
 

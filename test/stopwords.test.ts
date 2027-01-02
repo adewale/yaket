@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { STOPWORDS, bundledStopwordTexts, createStaticStopwordProvider, createStopwordSet, getStopwordText, loadStopwords, supportedLanguages } from "../src/index.js";
+import { STOPWORDS, bundledStopwordTexts, createStaticStopwordProvider, createStopwordSet, extractFromDocument, extractKeywordDetails, extractKeywords, getStopwordText, loadStopwords, supportedLanguages } from "../src/index.js";
 
 describe("stopword exports", () => {
   it("does not expose the fallback sentinel as a language", () => {
@@ -50,5 +50,22 @@ describe("stopword exports", () => {
     expect(provider.load("en")).toEqual(new Set(["alpha", "beta"]));
     expect(provider.load("pt-BR")).toEqual(new Set(["um", "uma"]));
     expect(provider.load("zz")).toEqual(new Set());
+  });
+
+  it("keeps the noLang fallback separate from Norwegian", () => {
+    const provider = createStaticStopwordProvider({ no: ["og"], noLang: ["foo"] });
+    expect(provider.load("no")).toEqual(new Set(["og"]));
+    expect(provider.load("fr")).toEqual(new Set(["foo"]));
+    expect(getStopwordText("noLang")).toBe(bundledStopwordTexts["noLang"]);
+    expect(getStopwordText("no")).toBe(bundledStopwordTexts["no"]);
+  });
+
+  it("reads a stopword string as newline-separated words", () => {
+    const text = "The cat and the dog ate food";
+    const stopwords = getStopwordText("en");
+    expect(extractKeywords(text, { stopwords })).toEqual(extractKeywords(text));
+    expect(extractFromDocument({ id: "1", body: text }, { stopwords }).keywords).toEqual(extractKeywordDetails(text));
+    expect(createStopwordSet("en", { replace: "alpha\r\nbeta\ngamma", remove: "beta", add: "delta" }))
+      .toEqual(new Set(["alpha", "gamma", "delta"]));
   });
 });

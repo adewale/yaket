@@ -187,4 +187,57 @@ describe("tokenizer and sentence splitting parity", () => {
       ".",
     ]);
   });
+
+  it("splits negative contractions with either apostrophe and never ranks them", () => {
+    expect(tokenizeWords("don’t can't ISN’T")).toEqual(["do", "n’t", "ca", "n't", "IS", "N’T"]);
+    const text = "We don't ship on Fridays because teams don't test releases. Customers don't wait.";
+    expect(extractKeywords(text.replaceAll("'", "’"))).toEqual(extractKeywords(text));
+  });
+
+  it("keeps initials with the name but still ends a sentence after a lone capital", () => {
+    // Expected splits are segtok's, except that it separates "met J." from "K.".
+    expect(splitSentences("George W. Bush met J. K. Rowling. E. coli grows.")).toEqual([
+      "George W. Bush met J. K. Rowling.", "E. coli grows.",
+    ]);
+    expect(splitSentences("We chose plan B. Then we left.")).toEqual(["We chose plan B.", "Then we left."]);
+    expect(tokenizeWords("George W. Bush chose plan B.")).toEqual(["George", "W.", "Bush", "chose", "plan", "B", "."]);
+    expect(extractKeywords("George W. Bush visited Texas. George W. Bush spoke about energy policy.").map(([keyword]) => keyword))
+      .toContain("George W. Bush");
+  });
+
+  it("ends a sentence after no, nos and etc only before a capital", () => {
+    expect(tokenizeSentences("We sell pears, etc. Customers like fruit. The answer is no. “Tourists” arrived.")).toEqual([
+      ["We", "sell", "pears", ",", "etc", "."],
+      ["Customers", "like", "fruit", "."],
+      ["The", "answer", "is", "no", "."],
+      ["“", "Tourists", "”", "arrived", "."],
+    ]);
+    expect(splitSentences("No. 5 and no. of items, etc. and more.")).toEqual(["No. 5 and no. of items, etc. and more."]);
+  });
+
+  it("keeps digit-initial words whole so that no fragment becomes a keyword", () => {
+    expect(tokenizeWords("5G 4chan 23andMe 1990s 3.5mm 1,000km 3.14 42.")).toEqual([
+      "5G", "4chan", "23andMe", "1990s", "3.5mm", "1,000km", "3.14", "42", ".",
+    ]);
+    expect(extractKeywords("Users left 4chan and 23andMe after breaches.").map(([keyword]) => keyword).sort())
+      .toEqual(["Users", "Users left", "breaches", "left"]);
+  });
+
+  it("keeps URLs and email addresses whole and out of the keywords", () => {
+    expect(tokenizeWords("See https://x.org/a_b?c=d. Mail joe.b+c@mail.example.com, or (www.foo.com/bar/)!")).toEqual([
+      "See", "https://x.org/a_b?c=d", ".", "Mail", "joe.b+c@mail.example.com", ",", "or", "(", "www.foo.com/bar/", ")", "!",
+    ]);
+    const keywords = extractKeywords("Read the report at https://www.example.com/blog/post-title?utm_source=x before asking joe@example.com today.");
+    expect(keywords.map(([keyword]) => keyword).filter((keyword) => /http|blog|post|utm|source|joe|example/u.test(keyword))).toEqual([]);
+  });
+
+  it("keeps words joined by a zero-width non-joiner whole", () => {
+    expect(tokenizeWords("می\u200cخواهم کتاب\u200cهای خوب")).toEqual(["می\u200cخواهم", "کتاب\u200cهای", "خوب"]);
+  });
+
+  it("does not rescan the sentence prefix at each terminal", () => {
+    // The quadratic version took several minutes on this input.
+    const text = "#! ".repeat(400_000);
+    expect(splitSentences(text)).toEqual([text.trim()]);
+  });
 });

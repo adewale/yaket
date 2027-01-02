@@ -1,5 +1,18 @@
 const CAPITAL_LETTER_PATTERN = /^(\s*([A-Z]))/;
-const TOKEN_PATTERN = /\p{L}[\p{L}\p{M}\p{Nd}]*(?:(?:[.'’-]+|…+)[\p{L}\p{M}\p{Nd}]+)*|\p{Nd}+(?:[.,]\p{Nd}+)*|(?:\p{Extended_Pictographic}\uFE0F?)+|\.{3,}|[^\s]/gu;
+// Zero-width joiners connect letters inside a word, as in Persian compounds.
+const WORD_SOURCE = String.raw`\p{L}[\p{L}\p{M}\p{Nd}]*(?:(?:[.'’-]+|…+|[\u200C\u200D]+)[\p{L}\p{M}\p{Nd}]+)*`;
+const TOKEN_PATTERN = new RegExp([
+  // URLs, without trailing sentence punctuation.
+  String.raw`(?:(?:[Hh][Tt][Tt][Pp][Ss]?|[Ff][Tt][Pp]):\/\/|[Ww]{3}\.)[^\s<>"'“”’«»]*[^\s<>"'“”’«»\p{P}]\/?`,
+  // Email addresses. The bounded local part keeps failed matches linear.
+  String.raw`[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}._%+-]{0,63}@(?:[\p{L}\p{Nd}-]+\.)+\p{L}{2,}`,
+  WORD_SOURCE,
+  // Numbers, including words that start with digits such as 5G or 4chan.
+  String.raw`\p{Nd}+(?:[.,]\p{Nd}+)*(?:${WORD_SOURCE})?`,
+  String.raw`(?:\p{Extended_Pictographic}\uFE0F?)+`,
+  String.raw`\.{3,}`,
+  String.raw`[^\s]`,
+].join("|"), "gu");
 const ASCII_PUNCTUATION = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 const COMMON_ABBREVIATIONS = new Set([
   "dr",
@@ -20,6 +33,8 @@ const COMMON_ABBREVIATIONS = new Set([
   "no",
   "nos",
 ]);
+// These abbreviations are also ordinary sentence endings.
+const SENTENCE_FINAL_ABBREVIATIONS = new Set(["etc", "no", "nos"]);
 const SENTENCE_CLOSERS = new Set([`"`, `'`, ")", "]", "}", "»", "”", "’"]);
 const ATTACHED_TRAILING_PUNCTUATION = new Set(["؟"]);
 
@@ -97,6 +112,7 @@ export function splitSentences(text: string): string[] {
   const sentences: string[] = [];
   let start = 0;
   let index = 0;
+  let hasWord = false;
 
   while (index < text.length) {
     if (text[index] === "\n") {
@@ -104,12 +120,15 @@ export function splitSentences(text: string): string[] {
       if (text.slice(index + 1, next).includes("\n")) {
         pushSentence(sentences, text.slice(start, index));
         start = next;
+        hasWord = false;
       }
       index = next;
       continue;
     }
 
     if (!isSentenceTerminal(text[index]!)) {
+      // Track this while scanning. Re-reading the prefix at each terminal is quadratic.
+      hasWord ||= /[\p{L}\p{M}\p{Nd}]/u.test(String.fromCodePoint(text.codePointAt(index)!));
       index += 1;
       continue;
     }
@@ -126,10 +145,11 @@ export function splitSentences(text: string): string[] {
     }
 
     const next = skipWhitespace(text, end + 1);
-    if (shouldSplitSentence(text, start, index, end, next)) {
+    if (shouldSplitSentence(text, start, index, end, next, hasWord)) {
       pushSentence(sentences, text.slice(start, end + 1));
       start = next;
       index = next;
+      hasWord = false;
       continue;
     }
 
@@ -155,7 +175,7 @@ function splitContractions(token: string): string[] {
     return base.length > 0 ? [base, suffix] : [token];
   }
 
-  if (normalizedSuffix === "'t" && /n$/iu.test(base)) {
+  if ((normalizedSuffix === "'t" || normalizedSuffix === "’t") && /n$/iu.test(base)) {
     return [token.slice(0, -3), token.slice(-3)];
   }
 
@@ -168,7 +188,11 @@ function startsWithApostrophe(token: string): boolean {
 
 function shouldAttachTrailingPeriod(token: string, nextNextToken?: string, tokenAfterCloser?: string): boolean {
   const normalized = token.toLowerCase();
-  if (/\.\p{L}$/u.test(token) || COMMON_ABBREVIATIONS.has(normalized)) {
+  if (nextNextToken != null && !SENTENCE_CLOSERS.has(nextNextToken)
+    && (/^\p{Lu}$/u.test(token) || SENTENCE_FINAL_ABBREVIATIONS.has(normalized))) {
+    return true;
+  }
+  if (/\.\p{L}$/u.test(token) || (COMMON_ABBREVIATIONS.has(normalized) && !SENTENCE_FINAL_ABBREVIATIONS.has(normalized))) {
     return true;
   }
   // segtok keeps `word.` attached when a sentence closer follows AND there is more text after it.
@@ -191,6 +215,7 @@ function shouldSplitSentence(
   punctuationIndex: number,
   terminalEndIndex: number,
   nextIndex: number,
+  hasWord: boolean,
 ): boolean {
   if (nextIndex >= text.length) {
     return true;
@@ -206,17 +231,18 @@ function shouldSplitSentence(
     return false;
   }
   if (punctuation !== ".") {
-    const sentencePrefix = text.slice(sentenceStart, punctuationIndex);
-    return /[\p{L}\p{M}\p{Nd}]/u.test(sentencePrefix) && nextIndex > punctuationIndex + 1;
+    return hasWord && nextIndex > punctuationIndex + 1;
   }
 
-  if (isDecimalPoint(text, punctuationIndex) || isInitialism(text, punctuationIndex)) {
+  if (isDecimalPoint(text, punctuationIndex) || isInitialism(text, punctuationIndex)
+    || isNameInitial(text, sentenceStart, punctuationIndex, nextIndex)) {
     return false;
   }
 
   const previousWord = getPreviousWord(text, punctuationIndex).toLowerCase();
   if (COMMON_ABBREVIATIONS.has(previousWord)) {
-    return false;
+    return SENTENCE_FINAL_ABBREVIATIONS.has(previousWord)
+      && /^["'“‘«([]*\p{Lu}/u.test(text.slice(nextIndex, nextIndex + 4));
   }
 
   if (text[punctuationIndex + 1] === "»" && leadingSentenceChar(text, sentenceStart) === "«") {
@@ -248,6 +274,24 @@ function isInitialism(text: string, punctuationIndex: number): boolean {
   }
 
   return isLetter(text[punctuationIndex - 1] ?? "") && isLetter(text[punctuationIndex + 1] ?? "") && text[punctuationIndex + 2] === ".";
+}
+
+// As in segtok, a lone capital is an initial at the start of a sentence or after
+// a capitalized word ("George W. Bush"), but not in "plan B. Then". Runs such as
+// "met J. K. Rowling" also stay together.
+function isNameInitial(text: string, sentenceStart: number, punctuationIndex: number, nextIndex: number): boolean {
+  if (!/^\p{Lu}$/u.test(getPreviousWord(text, punctuationIndex))) {
+    return false;
+  }
+  if (/^\p{Lu}\./u.test(text.slice(nextIndex, nextIndex + 2))) {
+    return true;
+  }
+
+  let end = punctuationIndex - 1;
+  while (end > sentenceStart && /[\s.]/u.test(text[end - 1]!)) {
+    end -= 1;
+  }
+  return end <= sentenceStart || /^\p{Lu}/u.test(getPreviousWord(text, end));
 }
 
 function getPreviousWord(text: string, punctuationIndex: number): string {

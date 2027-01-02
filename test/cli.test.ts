@@ -244,12 +244,12 @@ describe("cli", () => {
         expect(typeof args.help).toBe("boolean");
         expect(Array.isArray(args.parseErrors)).toBe(true);
         // Every parse error must be a non-empty string with a recognizable
-        // structure (`--<flag> ...` or `-<short> ...`). Random argv must not
+        // structure (`--<flag> ...`, `-<short> ...` or `unknown option: ...`). Random argv must not
         // produce malformed error strings.
         for (const error of args.parseErrors) {
           expect(typeof error).toBe("string");
           expect(error.length).toBeGreaterThan(0);
-          expect(error).toMatch(/^-/u);
+          expect(error).toMatch(/^(?:-|unknown option: )/u);
         }
         // Numeric fields are either undefined or finite numbers (never NaN).
         for (const key of ["ngramSize", "dedupLim", "windowSize", "top"] as const) {
@@ -290,5 +290,14 @@ describe("cli", () => {
       }),
       { numRuns: 200 },
     );
+  });
+
+  it("rejects unknown options and the --flag=value form before extraction", () => {
+    const extract = vi.fn(() => []);
+    const errors: string[] = [];
+    const argv = ["--top=1", "-ti", "data science", "--dedup-limit", "0.1"];
+    expect(runCli(argv, { extract, stdout: () => undefined, stderr: (line) => errors.push(line) })).toBe(1);
+    expect(errors.join("")).toBe("unknown option: --top=1\nunknown option: --dedup-limit\nunknown option: 0.1\n");
+    expect(extract).not.toHaveBeenCalled();
   });
 });

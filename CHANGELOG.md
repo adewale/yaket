@@ -6,6 +6,18 @@ All notable changes to this project will be documented in this file.
 
 ### Extraction and verification
 
+- Keep URLs, email addresses, digit-initial words, initials and words with
+  zero-width joiners whole. Split curly-quote contractions, and end sentences
+  after "no." and "etc." before a capital. These changes can affect rankings.
+- Fix the `noLang` fallback of static stopword providers, and read stopword
+  strings as newline-separated words.
+- In the document helpers, serialize dates and other `toJSON()` values, honor
+  inherited options, and treat a missing body as empty.
+- Highlight phrases across line breaks, and respect combining marks at word
+  boundaries. Remove quadratic work from sentence splitting, highlighting
+  and similarity cache eviction.
+- Reject unknown CLI options, including the `--flag=value` form. Publish
+  prerelease versions under the `next` npm tag.
 - Bound initialism scanning and delay result construction until selection
   when no filter or reranker needs the full list. Report sentence IDs for
   complete phrases only.

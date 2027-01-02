@@ -236,7 +236,8 @@ export class DataCore {
       simpleUniqueTerm = simpleUniqueTerm.replaceAll(punctuation, "");
     }
 
-    const isStopword = this.stopwordSet.has(uniqueTerm) || [...simpleUniqueTerm].length < 3;
+    // The ASCII "n't" is short enough to be a stopword once its apostrophe is removed.
+    const isStopword = this.stopwordSet.has(uniqueTerm) || uniqueTerm === "n’t" || [...simpleUniqueTerm].length < 3;
     const term = new SingleWord(uniqueTerm, this.terms.size, this.g);
     term.stopword = isStopword;
 

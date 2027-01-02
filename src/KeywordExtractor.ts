@@ -5,6 +5,7 @@ import type { FeatureName } from "./features.js";
 import type { CandidateFilterInput, CandidateNormalizer, KeywordResult, KeywordScorer, Lemmatizer, MultiWordScorer, SentenceSplitter, SimilarityStrategy, SingleWordScorer, StopwordProvider, TextProcessor, Tokenizer } from "./strategies.js";
 import { defaultStopwordProvider } from "./strategies.js";
 import { jaroSimilarity, Levenshtein, levenshteinSimilarity, sequenceSimilarity, type SimilarityCache } from "./similarity.js";
+import { stopwordValues } from "./stopwords.js";
 import { splitSentences as defaultSplitSentences, tokenizeWords as defaultTokenizeWords } from "./utils.js";
 
 type DedupFunction = (cand1: string, cand2: string) => number;
@@ -94,7 +95,7 @@ export class KeywordExtractor {
     this.similarityCache = options.similarityCache ?? null;
     this.stopwordSet = options.stopwords == null
       ? (options.stopwordProvider ?? defaultStopwordProvider).load(this.config.language)
-      : new Set([...options.stopwords].map((value) => value.toLowerCase()));
+      : new Set(stopwordValues(options.stopwords).map((value) => value.toLowerCase()));
     this.dedupFunction = options.dedupStrategy == null
       ? this.getDedupFunction(this.config.dedupFunc)
       : getStrategyFunction(options.dedupStrategy);

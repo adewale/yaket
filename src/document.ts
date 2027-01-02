@@ -1,4 +1,6 @@
+import { findRemovedOption } from "./config.js";
 import { KeywordExtractor, type KeywordExtractorOptions } from "./KeywordExtractor.js";
+import { stopwordValues } from "./stopwords.js";
 import type { KeywordResult } from "./strategies.js";
 
 /**
@@ -49,6 +51,33 @@ export interface DocumentExtractionOptions extends KeywordExtractorOptions {
   beforeExtractText?: (text: string, context: DocumentTextHookContext) => string;
   afterExtractKeywords?: (keywords: KeywordResult[], context: DocumentKeywordHookContext) => KeywordResult[];
 }
+
+// A complete record, so the compiler rejects a new option that is missing here.
+const OPTION_KEYS: Record<keyof DocumentExtractionOptions, true> = {
+  language: true,
+  n: true,
+  dedupLim: true,
+  dedupFunc: true,
+  windowSize: true,
+  top: true,
+  features: true,
+  stopwords: true,
+  textProcessor: true,
+  sentenceSplitter: true,
+  tokenizer: true,
+  stopwordProvider: true,
+  dedupStrategy: true,
+  similarityCache: true,
+  lemmatizer: true,
+  candidateNormalizer: true,
+  singleWordScorer: true,
+  multiWordScorer: true,
+  keywordScorer: true,
+  candidateFilter: true,
+  includeTitleInText: true,
+  beforeExtractText: true,
+  afterExtractKeywords: true,
+};
 
 /**
  * Extracts keyword details from a single document.
@@ -117,12 +146,21 @@ export function estimateSerializedBytes(value: unknown): number {
 function snapshotOptions(options: DocumentExtractionOptions): DocumentExtractionOptions {
   // A new language may be encountered after a hook or stream consumer has
   // edited the caller's options. Materialize one-shot stopword iterables once.
-  const snapshot = { ...options };
+  // Read each key by name, because spread would drop inherited options.
+  const removed = findRemovedOption(options);
+  if (removed != null) {
+    throw new TypeError(removed.message);
+  }
+  const snapshot = Object.fromEntries(
+    Object.keys(OPTION_KEYS)
+      .map((key) => [key, options[key as keyof DocumentExtractionOptions]])
+      .filter(([, value]) => value !== undefined),
+  ) as DocumentExtractionOptions;
   // Preserve method receivers without exposing the snapshot for mutation.
   if (options.beforeExtractText != null) snapshot.beforeExtractText = options.beforeExtractText.bind(options);
   if (options.afterExtractKeywords != null) snapshot.afterExtractKeywords = options.afterExtractKeywords.bind(options);
   if (snapshot.features != null) snapshot.features = snapshot.features.slice();
-  if (snapshot.stopwords != null) snapshot.stopwords = [...snapshot.stopwords];
+  if (snapshot.stopwords != null) snapshot.stopwords = stopwordValues(snapshot.stopwords);
   return snapshot;
 }
 
@@ -150,11 +188,13 @@ function processDocument<TMetadata>(
 }
 
 function buildDocumentText<TMetadata>(document: InputDocument<TMetadata>, includeTitleInText: boolean): string {
+  // JSON and database records can lack a body despite the declared type.
+  const body = document.body ?? "";
   if (!includeTitleInText || !document.title?.trim()) {
-    return document.body;
+    return body;
   }
 
-  return `${document.title.trim()}\n\n${document.body}`;
+  return `${document.title.trim()}\n\n${body}`;
 }
 
 function prepareDocumentText<TMetadata>(
@@ -185,16 +225,22 @@ function stableStringify(value: unknown): string {
   return JSON.stringify(sortJsonValue(value));
 }
 
-function sortJsonValue(value: unknown): unknown {
+function sortJsonValue(value: unknown, key = ""): unknown {
+  // Rebuilding an object loses toJSON(), which Date and URL rely on.
+  const toJSON = value != null && typeof value === "object" ? (value as { toJSON?: unknown }).toJSON : undefined;
+  if (typeof toJSON === "function") {
+    value = toJSON.call(value, key);
+  }
+
   if (Array.isArray(value)) {
-    return value.map((item) => sortJsonValue(item));
+    return value.map((item, index) => sortJsonValue(item, String(index)));
   }
 
   if (value != null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
         .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
-        .map(([key, entryValue]) => [key, sortJsonValue(entryValue)]),
+        .map(([entryKey, entryValue]) => [entryKey, sortJsonValue(entryValue, entryKey)]),
     );
   }
 

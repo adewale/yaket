@@ -22,6 +22,10 @@ contractions and mixed scripts outside the corpus can still differ from
 `normalizedKeyword` for matching. Explicit stopwords take precedence over
 the term index's trailing-s rule.
 
+Yaket treats the curly `n’t` as a stopword, as both systems do for the straight
+`n't`. Python can rank it as a keyword. Initials follow `segtok`, except that
+Yaket also keeps runs such as `met J. K. Rowling` in one sentence.
+
 Yaket trims bundled stopword entries. Python retains the trailing space in
 the Italian entry for `città`. The default rankings match on the capital-city
 fixture but the largest absolute score difference is about 0.00836.

@@ -209,6 +209,9 @@ Creates a custom `StopwordProvider` from user-supplied stopword text or iterable
 
 Utility for wrapping extracted keywords in HTML markers.
 
+The highlighter does not escape HTML. Sanitize its output before assigning it
+to `innerHTML` when the text comes from an untrusted source.
+
 ## Similarity and Diagnostics
 
 ### `Levenshtein`

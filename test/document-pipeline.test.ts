@@ -234,4 +234,25 @@ describe("document hook context language matches the extractor's language", () =
     expect(observed).toEqual([["a", "en"], ["b", "en"]]);
     expect(yielded).toEqual([["a", "en"], ["b", "en"]]);
   });
+
+  it("serializes values with toJSON like JSON.stringify", () => {
+    const metadata = { at: new Date(0), link: new URL("https://example.com/a"), nested: { toJSON: (key: string) => ({ b: key, a: 1 }) } };
+    const serialized = serializeDocumentKeywordResult({ id: "1", language: "en", keywords: [], metadata });
+    expect(serialized).toBe('{"id":"1","keywords":[],"language":"en","metadata":{"at":"1970-01-01T00:00:00.000Z","link":"https://example.com/a","nested":{"a":1,"b":"nested"}}}');
+    expect(estimateSerializedBytes(new Date(0))).toBe(26);
+  });
+
+  it("honors inherited options and rejects inherited removed names", () => {
+    class Options { get n() { return 1; } }
+    class Legacy { get lan() { return "pt"; } }
+    const doc = { id: "1", body: "big red dogs" };
+    expect(extractFromDocument(doc, new Options()).keywords.every((entry) => entry.ngramSize === 1)).toBe(true);
+    expect(() => extractFromDocument(doc, new Legacy() as object)).toThrow(/"lan" was removed in 0.6/);
+  });
+
+  it.each([null, undefined])("treats a %s body as empty", (body) => {
+    const extract = (title?: string) => extractFromDocument({ id: "1", body: body as unknown as string, ...(title && { title }) }).keywords;
+    expect(extract("Edge runtimes")).toEqual(extractFromDocument({ id: "1", title: "Edge runtimes", body: "" }).keywords);
+    expect(extract()).toEqual([]);
+  });
 });

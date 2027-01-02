@@ -99,6 +99,8 @@ export function parseCliArgs(argv: string[]): CliArgs {
       case "--help":
         result.help = true;
         break;
+      default:
+        result.parseErrors.push(`unknown option: ${arg}`);
     }
   }
 

@@ -13,11 +13,22 @@ export const bundledStopwordTexts = Object.freeze({ ...stopwordsByLanguage }) as
  */
 export const STOPWORDS = bundledStopwordTexts;
 
+function languageKey(language: string): string {
+  return language === "noLang" ? language : language.slice(0, 2).toLowerCase();
+}
+
+/** @internal Reads a newline-separated string, or copies any other iterable. */
+export function stopwordValues(input: Iterable<string>): string[] {
+  return typeof input === "string"
+    ? input.split("\n").map((value) => value.trim()).filter(Boolean)
+    : [...input];
+}
+
 /**
  * Returns the bundled stopword text for a language code.
  */
 export function getStopwordText(language: string): string {
-  const key = language.slice(0, 2).toLowerCase();
+  const key = languageKey(language);
   return stopwordsByLanguage[key] ?? stopwordsByLanguage["noLang"];
 }
 
@@ -43,16 +54,16 @@ export function createStopwordSet(language = "en", options: {
 } = {}): Set<string> {
   const base = options.replace == null
     ? loadStopwords(language)
-    : new Set([...options.replace].map((value) => value.trim().toLowerCase()).filter(Boolean));
+    : new Set(stopwordValues(options.replace).map((value) => value.trim().toLowerCase()).filter(Boolean));
 
-  for (const value of options.add ?? []) {
+  for (const value of stopwordValues(options.add ?? [])) {
     const normalized = value.trim().toLowerCase();
     if (normalized.length > 0) {
       base.add(normalized);
     }
   }
 
-  for (const value of options.remove ?? []) {
+  for (const value of stopwordValues(options.remove ?? [])) {
     base.delete(value.trim().toLowerCase());
   }
 
@@ -65,7 +76,7 @@ export function createStopwordSet(language = "en", options: {
 export function createStaticStopwordProvider(input: Record<string, string | Iterable<string>>): StopwordProvider {
   const normalized = Object.fromEntries(
     Object.entries(input).map(([language, value]) => [
-      language.slice(0, 2).toLowerCase(),
+      languageKey(language),
       typeof value === "string"
         ? value
         : [...value].map((item) => item.trim().toLowerCase()).filter(Boolean).join("\n"),
@@ -74,7 +85,7 @@ export function createStaticStopwordProvider(input: Record<string, string | Iter
 
   return {
     load(language: string): Set<string> {
-      const key = language.slice(0, 2).toLowerCase();
+      const key = languageKey(language);
       const text = normalized[key] ?? normalized["noLang"] ?? "";
       return new Set(text.split("\n").map((value) => value.trim().toLowerCase()).filter(Boolean));
     },

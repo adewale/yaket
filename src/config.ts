@@ -40,23 +40,30 @@ const REMOVED_OPTION_KEYS: ReadonlyArray<[string, string]> = [
   ["window_size", "windowSize"],
 ];
 
-/**
- * Parses public options into the canonical internal config. This is the only
- * place where public defaults and removed option aliases are interpreted.
- */
-export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<YakeConfig, OptionError> {
+/** @internal Also used before the document helpers copy their options. */
+export function findRemovedOption(options: KeywordExtractorOptions): OptionError | null {
   for (const [legacy, canonical] of REMOVED_OPTION_KEYS) {
     // Use `in` so inherited legacy keys (e.g. on the prototype of a class
     // that mirrors Python YAKE's option shape) are also caught — not just
     // own enumerable properties on plain JS objects.
     if (legacy in options) {
       return {
-        ok: false,
-        error: {
-          message: `Yaket option "${legacy}" was removed in 0.6; use "${canonical}" instead. See docs/migration-bobbin-0.6.md.`,
-        },
+        message: `Yaket option "${legacy}" was removed in 0.6; use "${canonical}" instead. See docs/migration-bobbin-0.6.md.`,
       };
     }
+  }
+
+  return null;
+}
+
+/**
+ * Parses public options into the canonical internal config. This is the only
+ * place where public defaults and removed option aliases are interpreted.
+ */
+export function parseYakeOptions(options: KeywordExtractorOptions = {}): Result<YakeConfig, OptionError> {
+  const removed = findRemovedOption(options);
+  if (removed != null) {
+    return { ok: false, error: removed };
   }
 
   const requested = options.dedupFunc ?? DEFAULT_YAKE_OPTIONS.dedupFunc;
