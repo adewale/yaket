@@ -237,7 +237,7 @@ The current architecture is verified through multiple test layers:
 - golden fixtures
 - Python parity checks (English fixtures)
 - live Python parity on the full multilingual rankings with score tolerance
-- 350 pinned positions across 32 documents in nine languages, also checked without Python
+- 570 pinned positions across 39 documents in nine languages, also checked without Python; the seven new mixed-script inputs additionally pin scores
 - bundle-size guardrail (`test/bundle-size.test.ts` asserts the worker-target gzipped bundle stays inside a documented edge budget and contains no Node built-ins)
 - generated n-gram, ranking, Unicode, cache, option and stream checks against explicit expectations
 - [bounded state models and trace replays](../verification/README.md)

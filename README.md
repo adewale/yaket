@@ -465,7 +465,7 @@ npm run benchmark
 
 - By default Yaket reproduces Python YAKE's mistakes. Set `improvements: true` to [fix them](docs/improvements.md). A few [known differences](docs/algorithm-drift.md) remain.
 - Dedup `seqm` behavior is still approximate rather than a byte-for-byte Python clone.
-- Yaket bundles 34 stopword languages. The [32-document benchmark](docs/benchmarks/multilingual.md) checks all 350 requested positions in nine languages.
+- Yaket bundles 34 stopword languages. The [39-document benchmark](docs/benchmarks/multilingual.md) checks all 570 requested positions in nine languages, including mixed-script raw prose, punctuation-spaced counterparts and a 1,525-word field report.
 - Bobbin adapter validation now covers the Bobbin YAKE, topic-extractor, topic-system, and extraction-quality tests in the reference Bobbin checkout, but that validation still needs to be kept current as Bobbin evolves.
 
 ## Comparison To Alternatives

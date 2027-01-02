@@ -24,7 +24,7 @@ Yaket already includes the core YAKE pipeline:
 - dedup helpers and deterministic ordering
 - bundled stopwords
 - regression fixtures plus Python differential tests on frozen samples
-- full top-k comparisons with pinned Python YAKE on 32 documents across nine languages
+- full top-k comparisons with pinned Python YAKE on 39 documents across nine languages (570 positions), including raw/spaced mixed-script pairs and a 1,525-word raw report
 - per-language Yaket-vs-Python benchmark and report (`scripts/benchmark-multilingual.ts`, `docs/benchmarks/multilingual.md`)
 - broader property coverage for Unicode, emoji, CJK, long-document, dedup, and multilingual invariants
 - pluggable hooks for text processing, normalization, similarity, scoring, and filtering, including independent `SentenceSplitter` and `Tokenizer` overrides
@@ -66,7 +66,7 @@ These are the highest-value enhancements needed to match upstream Python YAKE mo
 1. Port more of the upstream corpus into fixture tests.
 2. Continue expanding parity checks for floating-point tolerance handling and multilingual ranking stability.
    Note: tracked `seqm` differential parity, harder Unicode punctuation/tokenizer cases, and the English near-tie ordering regressions are now covered by regression tests.
-3. Extend the multilingual differential corpus beyond the 350 checked positions, especially long-form raw text. See [known differences](algorithm-drift.md).
+3. Continue beyond the current 570 checked positions as consumers supply representative long-form and mixed-script inputs. The latest expansion and 200-document dataset rerun reproduced no remaining discrepancy. See [known differences](algorithm-drift.md).
 
 ### Tier 2: Remaining upstream-facing feature gaps
 
@@ -390,7 +390,7 @@ From `ANTIPATTERNS.md`, explicitly avoid:
 ## Benchmarks and remaining work
 
 Checked-in reports cover the Komoroske archive, multiple documents across
-nine languages, 50 test documents each from Inspec and SemEval, and the
+nine languages, 100 test documents each from Inspec and SemEval, and the
 Worker bundle size. The [state-machine audit](../verification/README.md)
 records the bounded checks and their limitations.
 
