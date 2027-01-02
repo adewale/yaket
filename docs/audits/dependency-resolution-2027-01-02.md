@@ -106,6 +106,8 @@ Node 22.24.0 development checks, pinned Python 3.12.16 and YAKE
 | Node 20 `smoke:package` | Passed |
 | Node 20 `smoke:node20` | Production/platform and packed-consumer checks passed, including the newer-API negative control |
 | Wrong-runtime negative control | Node 22 invocation rejected with the intended assertion |
+| Promise-handling negative control | Real ESLint rejects the pre-await property; focused faulty-source run now fails its test rather than leaking a rejection |
+| Corrected full mutation check | 818 valid mutants; 789 direct kills, eight timeouts, 19 survivors, two uncovered; zero errors or exclusions |
 | `npm audit` | Zero reported vulnerabilities, including development dependencies |
 | Independent read-only review | No issues found in compiler routing, import migration or minimum-runtime guard |
 
@@ -115,6 +117,41 @@ Reproduce the additional minimum-runtime check after building:
 npm run build
 npm exec --yes --package=node@20 -- npm run smoke:node20
 ```
+
+## Corrected mutation result
+
+The final full `npm run test:mutation` ran on Node 22.24.0, exited zero, and took
+2m16s in Stryker (139 seconds including command startup). This is a new full run
+after correcting Promise handling, not reuse of the rejected import-only result.
+
+| Classification | Count |
+| --- | ---: |
+| Direct kills | 789 |
+| Stryker timeouts | 8 |
+| Survived | 19 |
+| No coverage | 2 |
+| Runtime / compile errors | 0 / 0 |
+| Ignored / pending | 0 / 0 |
+| Total / valid denominator | 818 / 818 |
+
+Direct-kill score is **96.45%** (`789 / 818`), separate from Stryker's
+**97.43%** including timeouts (`797 / 818`). No `Killed` status had Vitest's
+`Test timed out in ` reason, so none of the 789 direct kills is a hidden test
+timeout. Three Stryker timeouts explicitly report hit limits; five have no
+reason recorded. They remain timeouts, not asserted behavior failures.
+
+All four mutated source files and all 818 mutants remain in scope. Mutation
+and Vitest configuration hashes are unchanged; no threshold, timeout or
+exclusion was adjusted. This removes all 16 earlier attribution errors and
+matches the release audit's aggregate classifications. It does not eliminate
+the 19 survivors or two uncovered mutants; retain the limitations recorded in
+the [mutation audit](mutation-testing-2027-01-02.md).
+
+Both full reports and the isolated faulty-source red/green reports were kept
+as evidence, with the rejected first report clearly labeled `import-only`.
+Independent final review accepted the complete await migration, lint guard,
+compiler routing and Node 20 integration checks; the corrected full result
+satisfies its remaining zero-error gate.
 
 ## Cleanup and remaining maintenance
 
