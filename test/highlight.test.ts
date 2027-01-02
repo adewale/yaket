@@ -3,6 +3,22 @@ import { describe, expect, it } from "vitest";
 import { TextHighlighter } from "../src/index.js";
 
 describe("TextHighlighter", () => {
+  it("escapes source markup before, inside, and after highlighted text", () => {
+    const highlighter = new TextHighlighter({ highlightPre: '<span class="hit">', highlightPost: "</span>" });
+    expect(highlighter.highlight('<img src=x onerror="alert(1)"> <script> & \'tail\'', ["<script>"]))
+      .toBe('&lt;img src=x onerror=&quot;alert(1)&quot;&gt; <span class="hit">&lt;script&gt;</span> &amp; &#39;tail&#39;');
+  });
+
+  it.each([{ keywords: [] }, { keywords: ["absent"] }, { keywords: ["too many words in this keyword"] }])("escapes source markup even with no selected matches ($keywords)", ({ keywords }) => {
+    expect(new TextHighlighter().highlight('<img src=x onerror="alert(1)"> &amp;', keywords))
+      .toBe('&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp;amp;');
+  });
+
+  it("keeps source offsets when entities expand during escaping", () => {
+    expect(new TextHighlighter().highlight("< & keyword & keyword >", ["keyword"]))
+      .toBe("&lt; &amp; <mark>keyword</mark> &amp; <mark>keyword</mark> &gt;");
+  });
+
   it("highlights longer phrases before their subphrases", () => {
     const highlighter = new TextHighlighter();
     const text = "Google Cloud Platform helps teams build on Google Cloud.";

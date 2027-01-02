@@ -71,7 +71,7 @@ describe("documentation-code sync", () => {
     // The README's CLI flag list and `yaket --help` document the same flags,
     // and the parser accepts each one (a flag the parser ignores leaves the
     // parse identical to an empty argv).
-    const helpFlags = [...helpText().matchAll(/--[a-z][a-z-]*/g)].map(([flag]) => flag);
+    const helpFlags = [...new Set([...helpText().matchAll(/--[a-z][a-z-]*/g)].map(([flag]) => flag))];
     const readmeFlags = [...readme.matchAll(/^- `(--[a-z][a-z-]*)`$/gm)].map(([, flag]) => flag!);
     // Lower bound: the options of upstream YAKE's CLI that Yaket mirrors.
     expect(helpFlags).toEqual(expect.arrayContaining(["--text-input", "--input-file", "--language", "--ngram-size", "--dedup-func", "--dedup-lim", "--window-size", "--top", "--verbose", "--help"]));

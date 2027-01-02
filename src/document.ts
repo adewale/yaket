@@ -1,5 +1,5 @@
-import { findRemovedOption } from "./config.js";
 import { KeywordExtractor, type KeywordExtractorOptions } from "./KeywordExtractor.js";
+import { parseYakeOptions, REMOVED_OPTION_KEYS } from "./config.js";
 import { stopwordValues } from "./stopwords.js";
 import type { KeywordResult } from "./strategies.js";
 
@@ -51,33 +51,6 @@ export interface DocumentExtractionOptions extends KeywordExtractorOptions {
   beforeExtractText?: (text: string, context: DocumentTextHookContext) => string;
   afterExtractKeywords?: (keywords: KeywordResult[], context: DocumentKeywordHookContext) => KeywordResult[];
 }
-
-// A complete record, so the compiler rejects a new option that is missing here.
-const OPTION_KEYS: Record<keyof DocumentExtractionOptions, true> = {
-  language: true,
-  n: true,
-  dedupLim: true,
-  dedupFunc: true,
-  windowSize: true,
-  top: true,
-  features: true,
-  stopwords: true,
-  textProcessor: true,
-  sentenceSplitter: true,
-  tokenizer: true,
-  stopwordProvider: true,
-  dedupStrategy: true,
-  similarityCache: true,
-  lemmatizer: true,
-  candidateNormalizer: true,
-  singleWordScorer: true,
-  multiWordScorer: true,
-  keywordScorer: true,
-  candidateFilter: true,
-  includeTitleInText: true,
-  beforeExtractText: true,
-  afterExtractKeywords: true,
-};
 
 /**
  * Extracts keyword details from a single document.
@@ -143,22 +116,33 @@ export function estimateSerializedBytes(value: unknown): number {
   return new TextEncoder().encode(stableStringify(value)).length;
 }
 
+// Exhaustive so new public options cannot silently disappear in document APIs.
+const DOCUMENT_OPTION_KEYS = {
+  language: true, n: true, dedupLim: true, dedupFunc: true, windowSize: true,
+  top: true, features: true, stopwords: true, textProcessor: true,
+  sentenceSplitter: true, tokenizer: true, stopwordProvider: true,
+  dedupStrategy: true, similarityCache: true, lemmatizer: true,
+  candidateNormalizer: true, singleWordScorer: true, multiWordScorer: true,
+  keywordScorer: true, candidateFilter: true, includeTitleInText: true,
+  beforeExtractText: true, afterExtractKeywords: true,
+} satisfies Record<keyof DocumentExtractionOptions, true>;
+
 function snapshotOptions(options: DocumentExtractionOptions): DocumentExtractionOptions {
   // A new language may be encountered after a hook or stream consumer has
   // edited the caller's options. Materialize one-shot stopword iterables once.
-  // Read each key by name, because spread would drop inherited options.
-  const removed = findRemovedOption(options);
-  if (removed != null) {
-    throw new TypeError(removed.message);
+  // Spreading must not hide a removed key inherited from a config class.
+  for (const [key] of REMOVED_OPTION_KEYS) {
+    if (key in options) {
+      const parsed = parseYakeOptions(options);
+      if (!parsed.ok) throw new TypeError(parsed.error.message);
+    }
   }
-  const snapshot = Object.fromEntries(
-    Object.keys(OPTION_KEYS)
-      .map((key) => [key, options[key as keyof DocumentExtractionOptions]])
-      .filter(([, value]) => value !== undefined),
-  ) as DocumentExtractionOptions;
+  const snapshot: DocumentExtractionOptions = Object.fromEntries(
+    Object.keys(DOCUMENT_OPTION_KEYS).map((key) => [key, Reflect.get(options, key)]),
+  );
   // Preserve method receivers without exposing the snapshot for mutation.
-  if (options.beforeExtractText != null) snapshot.beforeExtractText = options.beforeExtractText.bind(options);
-  if (options.afterExtractKeywords != null) snapshot.afterExtractKeywords = options.afterExtractKeywords.bind(options);
+  if (snapshot.beforeExtractText != null) snapshot.beforeExtractText = snapshot.beforeExtractText.bind(options);
+  if (snapshot.afterExtractKeywords != null) snapshot.afterExtractKeywords = snapshot.afterExtractKeywords.bind(options);
   if (snapshot.features != null) snapshot.features = snapshot.features.slice();
   if (snapshot.stopwords != null) snapshot.stopwords = stopwordValues(snapshot.stopwords);
   return snapshot;
@@ -222,25 +206,23 @@ function finalizeDocumentKeywords<TMetadata>(
 }
 
 function stableStringify(value: unknown): string {
-  return JSON.stringify(sortJsonValue(value));
+  // Honor toJSON, boxed primitives, omission rules and cycle detection before
+  // sorting the resulting JSON data. In particular, Dates must not become {}.
+  const json = JSON.stringify(value);
+  if (json === undefined) throw new TypeError("Value has no JSON representation.");
+  return JSON.stringify(sortJsonValue(JSON.parse(json)));
 }
 
-function sortJsonValue(value: unknown, key = ""): unknown {
-  // Rebuilding an object loses toJSON(), which Date and URL rely on.
-  const toJSON = value != null && typeof value === "object" ? (value as { toJSON?: unknown }).toJSON : undefined;
-  if (typeof toJSON === "function") {
-    value = toJSON.call(value, key);
-  }
-
+function sortJsonValue(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map((item, index) => sortJsonValue(item, String(index)));
+    return value.map((item) => sortJsonValue(item));
   }
 
   if (value != null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
         .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
-        .map(([entryKey, entryValue]) => [entryKey, sortJsonValue(entryValue, entryKey)]),
+        .map(([key, entryValue]) => [key, sortJsonValue(entryValue)]),
     );
   }
 

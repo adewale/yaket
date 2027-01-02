@@ -48,6 +48,40 @@ describe("cli", () => {
     expect(parseCliArgs([flag]).parseErrors).toEqual([`${flag} requires a value`]);
   });
 
+  it.each(["-ti", "--text-input", "-i", "--input-file", "-l", "--language", "-df", "--dedup-func"])("rejects a following flag as the value for %s", (flag) => {
+    for (const following of ["--verbose", "--help", "--unknown"]) {
+      const extract = vi.fn(() => []);
+      const readFile = vi.fn(() => "unused");
+      const errors: string[] = [];
+      const args = ["--text-input", "alpha beta", flag, following];
+      expect(parseCliArgs(args).parseErrors).toContain(`${flag} requires a value`);
+      expect(runCli(args, { extract, readFile, stdout: () => undefined, stderr: m => errors.push(m) })).toBe(1);
+      expect(errors.join("")).toContain(`${flag} requires a value`);
+      expect(extract).not.toHaveBeenCalled();
+      expect(readFile).not.toHaveBeenCalled();
+    }
+  });
+
+  it("accepts equals values without consuming the following argument", () => {
+    const stdout: string[] = [];
+    const extract = vi.fn(() => [["literal", 0.1]] as [string, number][]);
+    expect(runCli(["--text-input=--verbose=a", "--top=1", "--verbose"], {
+      extract, stdout: m => stdout.push(m),
+    })).toBe(0);
+    expect(extract).toHaveBeenCalledWith("--verbose=a", { top: 1 });
+    expect(JSON.parse(stdout.join(""))).toEqual([["literal", 0.1]]);
+    expect(parseCliArgs(["--input-file=-file", "--language=de", "--dedup-func=jaro", "--ngram-size=2", "--window-size=3", "--dedup-lim=0.8"]))
+      .toMatchObject({ inputFile: "-file", language: "de", dedupFunc: "jaro", ngramSize: 2, windowSize: 3, dedupLim: 0.8, parseErrors: [] });
+  });
+
+  it.each(["--top=oops", "--ngram-size=", "--verbose=true", "--help=false", "--unknown", "positional"])("rejects invalid or unknown argument %s", (arg) => {
+    const extract = vi.fn(() => []);
+    expect(runCli(["--text-input=alpha beta", arg], {
+      extract, stdout: () => undefined, stderr: () => undefined,
+    })).toBe(1);
+    expect(extract).not.toHaveBeenCalled();
+  });
+
   it("validates window and n-gram sizes only when extraction is requested", () => {
     const args = parseCliArgs(["-ti", "text", "-ws", "0", "-n", "1.5"]);
     expect(validateCliArgs(args)).toEqual(["--ngram-size must be a positive integer", "--window-size must be a positive integer"]);
@@ -244,12 +278,12 @@ describe("cli", () => {
         expect(typeof args.help).toBe("boolean");
         expect(Array.isArray(args.parseErrors)).toBe(true);
         // Every parse error must be a non-empty string with a recognizable
-        // structure (`--<flag> ...`, `-<short> ...` or `unknown option: ...`). Random argv must not
+        // option/value or unknown-argument structure. Random argv must not
         // produce malformed error strings.
         for (const error of args.parseErrors) {
           expect(typeof error).toBe("string");
           expect(error.length).toBeGreaterThan(0);
-          expect(error).toMatch(/^(?:-|unknown option: )/u);
+          expect(error).toMatch(/^(?:-|Unknown option or argument:)/u);
         }
         // Numeric fields are either undefined or finite numbers (never NaN).
         for (const key of ["ngramSize", "dedupLim", "windowSize", "top"] as const) {
@@ -290,14 +324,5 @@ describe("cli", () => {
       }),
       { numRuns: 200 },
     );
-  });
-
-  it("rejects unknown options and the --flag=value form before extraction", () => {
-    const extract = vi.fn(() => []);
-    const errors: string[] = [];
-    const argv = ["--top=1", "-ti", "data science", "--dedup-limit", "0.1"];
-    expect(runCli(argv, { extract, stdout: () => undefined, stderr: (line) => errors.push(line) })).toBe(1);
-    expect(errors.join("")).toBe("unknown option: --top=1\nunknown option: --dedup-limit\nunknown option: 0.1\n");
-    expect(extract).not.toHaveBeenCalled();
   });
 });

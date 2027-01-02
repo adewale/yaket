@@ -4,11 +4,21 @@ Thanks for your interest in improving Yaket.
 
 ## Development Setup
 
+Use Node.js 22.19+ for development tooling. The published extraction library
+continues to support Node.js 20; CI also smoke-tests the built package on 20.
+
 ```bash
 git clone https://github.com/adewale/yaket.git
 cd yaket
 npm install
 ```
+
+Dependabot monitors npm tooling weekly. After dependency changes, run
+`npm audit` and the checks below. Scoped overrides in `package.json` keep
+Stryker's minimatch and semver, Miniflare's ws, and typed-rest-client's qs on
+patched versions. Remove each override once its parent package permits the
+patched range. Changes to Stryker's dependencies
+also need `npm run test:mutation` to check the mutation runner itself.
 
 ## Before Opening A Pull Request
 
