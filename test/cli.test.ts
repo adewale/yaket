@@ -145,8 +145,8 @@ describe("cli", () => {
     ]);
   });
 
-  it("rejects invalid numeric flag values before extraction", () => {
-    fc.assert(fc.property(
+  it("rejects invalid numeric flag values before extraction", async () => {
+    await fc.assert(fc.property(
       fc.constantFrom("-n", "--ngram-size", "-ws", "--window-size", "-t", "--top", "-dl", "--dedup-lim"),
       fc.oneof(
         fc.constantFrom("", " ", "NaN", "Infinity", "-Infinity", "1e9999", "--verbose"),
@@ -279,8 +279,8 @@ describe("cli", () => {
     expect(formatCliOutput([["hello", 0.1]], true)).toContain("hello");
   });
 
-  it("never throws while parsing arbitrary argv and always returns a well-shaped CliArgs", () => {
-    fc.assert(
+  it("never throws while parsing arbitrary argv and always returns a well-shaped CliArgs", async () => {
+    await fc.assert(
       fc.property(fc.array(argvToken, { minLength: 0, maxLength: 20 }), (argv) => {
         const args = parseCliArgs(argv);
 
@@ -308,8 +308,8 @@ describe("cli", () => {
     );
   });
 
-  it("never throws while running arbitrary argv with stubbed dependencies, only emits exit codes 0 or 1, and always emits at least one output line", () => {
-    fc.assert(
+  it("never throws while running arbitrary argv with stubbed dependencies, only emits exit codes 0 or 1, and always emits at least one output line", async () => {
+    await fc.assert(
       fc.property(fc.array(argvToken, { minLength: 0, maxLength: 20 }), (argv) => {
         const stdout: string[] = [];
         const stderr: string[] = [];

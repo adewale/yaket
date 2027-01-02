@@ -17,8 +17,8 @@ describe("similarity cache diagnostics", () => {
     }
   });
 
-  it("retains the most recently accessed distinct pairs across reversed hits and clears", () => {
-    fc.assert(fc.property(fc.integer({ min: 1, max: 3 }), fc.array(fc.constantFrom("a", "b", "c", "d", "clear")), (maxSize, calls) => {
+  it("retains the most recently accessed distinct pairs across reversed hits and clears", async () => {
+    await fc.assert(fc.property(fc.integer({ min: 1, max: 3 }), fc.array(fc.constantFrom("a", "b", "c", "d", "clear")), (maxSize, calls) => {
       const cache = createSimilarityCache({ maxSize });
       const history: string[] = [];
       for (const key of calls) {

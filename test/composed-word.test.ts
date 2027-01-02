@@ -15,8 +15,8 @@ function term(unique: string, id: number, graph: DirectedGraph, h: number, tf: n
 }
 
 describe("ComposedWord", () => {
-  it("uses phrase frequency only for KPF and term frequency for virtual phrases", () => {
-    fc.assert(fc.property(fc.integer({ min: 2, max: 20 }), (count) => {
+  it("uses phrase frequency only for KPF and term frequency for virtual phrases", async () => {
+    await fc.assert(fc.property(fc.integer({ min: 2, max: 20 }), (count) => {
       const graph = new DirectedGraph();
       const a = term("alpha", 1, graph, 1, count * 2);
       const b = term("beta", 2, graph, 1, count * 4);

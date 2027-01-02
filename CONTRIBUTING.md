@@ -32,6 +32,14 @@ patched versions. Remove each override once its parent package permits the
 patched range. Changes to Stryker's dependencies
 also need `npm run test:mutation` to check the mutation runner itself.
 
+fast-check 5 uses namespace imports and **always** returns a Promise from
+`fc.assert`, even for `fc.property`. Await each assertion in an async test;
+otherwise a rejected property becomes an unhandled rejection outside the test.
+Type-aware `no-floating-promises` linting covers tests, with `void` suppression
+disallowed. It uses the retained classic TypeScript compiler for type information.
+Test-tool upgrades also need a mutation check: a passing positive suite alone
+cannot prove that failing properties are attributed correctly.
+
 ## Before Opening A Pull Request
 
 Run the standard verification steps:

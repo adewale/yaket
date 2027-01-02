@@ -28,8 +28,8 @@ describe("YAKE feature-filter option", () => {
     ]);
   });
 
-  it("scores long phrases and repeated stopwords across feature subsets and window sizes", () => {
-    fc.assert(fc.property(
+  it("scores long phrases and repeated stopwords across feature subsets and window sizes", async () => {
+    await fc.assert(fc.property(
       fc.array(fc.constantFrom("alpha", "the", "and", "of", "beta", "and"), { maxLength: 18 }),
       fc.integer({ min: 1, max: 8 }),
       fc.integer({ min: 1, max: 7 }),

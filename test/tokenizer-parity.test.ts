@@ -20,8 +20,8 @@ describe("tokenizer and sentence splitting parity", () => {
     expect(tokenizeWords("data . . . science")).toEqual(["data", ".", ".", ".", "science"]);
   });
 
-  it("keeps blank lines as boundaries for lowercase and non-Latin document bodies", () => {
-    fc.assert(fc.property(
+  it("keeps blank lines as boundaries for lowercase and non-Latin document bodies", async () => {
+    await fc.assert(fc.property(
       fc.constantFrom("search", "Москва", "نظام", "研究所"),
       fc.constantFrom("\n\n", "\r\n\r\n", "\n \t\n"),
       (body, gap) => {
@@ -45,8 +45,8 @@ describe("tokenizer and sentence splitting parity", () => {
     expect(tokenizeWords("İstanbul's İ’m WE'RE")).toEqual(["İstanbul", "'s", "İ", "’m", "WE'RE"]);
   });
 
-  it("tags Unicode decimal digits consistently and excludes them from keywords", () => {
-    fc.assert(fc.property(
+  it("tags Unicode decimal digits consistently and excludes them from keywords", async () => {
+    await fc.assert(fc.property(
       fc.constantFrom(0x30, 0x660, 0x966, 0xff10, 0x1d7ce),
       fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 3, maxLength: 12 }),
       (zero, digits) => {

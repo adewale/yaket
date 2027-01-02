@@ -9,8 +9,9 @@ All notable changes to this project will be documented in this file.
 - Use the TypeScript 7.1.2 native compiler for builds and typechecking through
   an explicit npm alias. Retain TypeScript 5 for ESLint's classic Compiler API;
   keep all strictness and declaration checks enabled.
-- Upgrade fast-check to 5.0.1 and migrate test imports without changing the
-  existing properties, generators, assertions or run counts.
+- Upgrade fast-check to 5.0.1, use namespace imports, and await every property
+  assertion (including synchronous properties). Enforce handled promises in
+  tests with type-aware linting; preserve generators, assertions and run counts.
 - Upgrade development Node typings to 26.6.12 while retaining Node 20 runtime
   support. Add an independent Node 20 source/platform typecheck and a packed
   TypeScript consumer check to CI, with a negative control for newer APIs.

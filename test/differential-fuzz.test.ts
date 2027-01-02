@@ -15,8 +15,8 @@ describe.skipIf(!hasPythonReference)("differential fuzzing against Python YAKE",
     expectMatchesPython(buildMutatedSamples());
   });
 
-  it("matches Python YAKE on generated, shrinkable text perturbations", () => {
-    fc.assert(
+  it("matches Python YAKE on generated, shrinkable text perturbations", async () => {
+    await fc.assert(
       fc.property(fc.array(generatedSampleArbitrary, { minLength: 4, maxLength: 8 }), (samples) => {
         expectMatchesPython(samples);
       }),

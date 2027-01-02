@@ -52,8 +52,8 @@ const sample = fc.oneof(
 );
 
 describe.skipIf(!hasPythonReference)("segtok parity", () => {
-  it("splits and tags generated text exactly like Python", () => {
-    fc.assert(fc.property(fc.array(sample, { minLength: 1, maxLength: 2_000, size: "max" }), (texts) => {
+  it("splits and tags generated text exactly like Python", async () => {
+    await fc.assert(fc.property(fc.array(sample, { minLength: 1, maxLength: 2_000, size: "max" }), (texts) => {
       for (const [index, [sentences, tokens, tags]] of segtok(texts).entries()) {
         const text = texts[index]!;
         expect(splitMulti(text), text).toEqual(sentences);

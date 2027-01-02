@@ -69,8 +69,8 @@ describe("multilingual property invariants", () => {
   const sampleLanguages = ["en", "de", "es", "fr", "it", "pt", "nl", "pl", "ru", "tr", "fi", "sv", "ar", "el"]
     .filter((language) => supportedLanguages.includes(language));
 
-  it("never throws on arbitrary unicode strings across bundled languages", () => {
-    fc.assert(
+  it("never throws on arbitrary unicode strings across bundled languages", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...sampleLanguages),
         fc.string({ unit: "grapheme", minLength: 0, maxLength: 200 }),
@@ -82,8 +82,8 @@ describe("multilingual property invariants", () => {
     );
   });
 
-  it("returns the exact pinned prefix for arbitrary document and top combinations", () => {
-    fc.assert(fc.property(
+  it("returns the exact pinned prefix for arbitrary document and top combinations", async () => {
+    await fc.assert(fc.property(
       fc.constantFrom(...multilingualCases),
       fc.integer({ min: 1, max: 10 }),
       ({ language, text, expected }, top) => {
@@ -95,9 +95,9 @@ describe("multilingual property invariants", () => {
     ));
   });
 
-  it("keeps the generated content words and removes only the supplied stopword", () => {
+  it("keeps the generated content words and removes only the supplied stopword", async () => {
     const words = ["analyse", "science", "città", "машина", "εργασία", "数据分析", "المعلومات", "índice"];
-    fc.assert(fc.property(
+    await fc.assert(fc.property(
       fc.constantFrom(...sampleLanguages),
       fc.shuffledSubarray(words, { minLength: 3 }),
       fc.integer({ min: 1, max: 4 }),

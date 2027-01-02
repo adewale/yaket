@@ -16,8 +16,15 @@ export default tseslint.config(
   },
   {
     files: ["test/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        project: "./tsconfig.tooling.json",
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
+      "@typescript-eslint/no-floating-promises": ["error", { "ignoreVoid": false }],
     },
   },
 );

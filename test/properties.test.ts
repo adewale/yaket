@@ -27,8 +27,8 @@ function occurrences(parts: string[][], n: number) {
 }
 
 describe("property-based invariants", () => {
-  it("recovers every full n-gram, its first surface form, frequency and precise sentence locations", () => {
-    fc.assert(fc.property(sentences, fc.integer({ min: 1, max: 5 }), fc.boolean(), (parts, n, improvements) => {
+  it("recovers every full n-gram, its first surface form, frequency and precise sentence locations", async () => {
+    await fc.assert(fc.property(sentences, fc.integer({ min: 1, max: 5 }), fc.boolean(), (parts, n, improvements) => {
       const expected = occurrences(parts, n);
       const details = extractKeywordDetails(textOf(parts), { n, top: expected.size + 1, dedupLim: 1, stopwords: [], improvements });
       expect(details).toHaveLength(expected.size);
@@ -50,9 +50,9 @@ describe("property-based invariants", () => {
     { dedupFunc: "seqm", score: 3 / 5 },
     { dedupFunc: "levs", score: 3 / 4 },
     { dedupFunc: "jaro", score: 5 / 6 },
-  ])("keeps exact $dedupFunc ties and drops lower-ranked variants just below the boundary", ({ dedupFunc, score }) => {
+  ])("keeps exact $dedupFunc ties and drops lower-ranked variants just below the boundary", async ({ dedupFunc, score }) => {
     const words = ["bake", "base", "fold", "fond", "ford"];
-    fc.assert(fc.property(
+    await fc.assert(fc.property(
       fc.shuffledSubarray(words, { minLength: words.length }), fc.array(fc.constantFrom(...words)),
       (order, repeats) => {
         const text = [...order, ...repeats].join(" ");
@@ -67,11 +67,11 @@ describe("property-based invariants", () => {
     ), { numRuns: 30 });
   });
 
-  it("returns the greedy survivors in rank order, with a strict threshold and top applied last", () => {
+  it("returns the greedy survivors in rank order, with a strict threshold and top applied last", async () => {
     // Generate stable scores for ordered pairs, including ties and asymmetric
     // comparisons. Eliminate each winner's neighbours from the remaining list.
     const scores = fc.constantFrom(0, 0.5, 0.9, 1);
-    fc.assert(fc.property(
+    await fc.assert(fc.property(
       sentences, fc.integer({ min: 1, max: 12 }),
       fc.func<[string, string], number>(scores), scores,
       (parts, top, dedupStrategy, dedupLim) => {
@@ -95,8 +95,8 @@ describe("property-based invariants", () => {
     ));
   });
 
-  it("keeps Bobbin keywords bounded, deterministic, sorted and unique on nonempty documents", () => {
-    fc.assert(fc.property(sentences, fc.integer({ min: 1, max: 10 }), fc.integer({ min: 1, max: 4 }),
+  it("keeps Bobbin keywords bounded, deterministic, sorted and unique on nonempty documents", async () => {
+    await fc.assert(fc.property(sentences, fc.integer({ min: 1, max: 10 }), fc.integer({ min: 1, max: 4 }),
       (parts, top, n) => {
         const text = textOf(parts);
         const result = extractYakeKeywords(text, top, n);
@@ -122,8 +122,8 @@ describe("property-based invariants", () => {
     { name: "arbitrary Unicode", text: fc.string({ unit: "binary", maxLength: 500 }), numRuns: 40 },
     { name: "mixed scripts", text: paragraphs(10, 59), numRuns: 20 },
     { name: "long mixed scripts", text: paragraphs(60, 120), numRuns: 20 },
-  ])("stays deterministic and finite on $name", ({ text, numRuns }) => {
-    fc.assert(fc.property(text, (input) => {
+  ])("stays deterministic and finite on $name", async ({ text, numRuns }) => {
+    await fc.assert(fc.property(text, (input) => {
       const details = extractKeywordDetails(input);
       expect(extractKeywordDetails(input)).toEqual(details);
       for (const item of details) {

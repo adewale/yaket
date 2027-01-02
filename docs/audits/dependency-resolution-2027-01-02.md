@@ -37,12 +37,29 @@ With 5.0.1 installed, the pre-migration typecheck failed with TS1192 because
 fast-check no longer has a default export. Targeted tests also failed during
 collection with an undefined `fc`. All 18 imports now use `import * as fc`.
 
-The test diffs contain only that substitution. Existing properties, assertions,
-generator settings, seeds, run counts and skip conditions are unchanged. No
-other generator API migration was needed for this suite. Passing the suite
-is not a claim that fast-check 4 and 5 generate identical sequences.
-fast-check 5's Node 22.12+ requirement is covered by the existing Node 22.19+
-development requirement; it is not a shipped runtime dependency.
+The initial import-only migration passed the positive suite but was not enough.
+A full mutation check exposed 16 excluded `RuntimeError` mutants: rejected
+properties escaped as unhandled rejections, and Stryker then crashed while
+stringifying Vitest's serialized error. Its passing 97.38% threshold score was
+**not accepted** as evidence of a sound integration.
+
+An isolated `ComposedWord` lower/upper-case mutation reproduced the problem:
+Vitest reported passing tests plus an unhandled rejection instead of a failed
+test. fast-check 5's `fc.assert` always returns a Promise, including when used
+with `fc.property`. All 32 assertion calls are now awaited; 30 formerly
+synchronous calls and their enclosing test callbacks needed this correction.
+Existing properties, assertions, generator settings, seeds, run counts and skip
+conditions are unchanged.
+
+Type-aware `@typescript-eslint/no-floating-promises` now guards every test,
+using the retained classic compiler and the existing tooling tsconfig. `void`
+suppression is disallowed. A negative control feeds the pre-await test to the
+real ESLint API and verifies that the discarded assertion Promise is rejected.
+No compiler, lint or test settings were weakened to make this migration pass.
+
+Passing the suite is not a claim that fast-check 4 and 5 generate identical
+sequences. fast-check 5's Node 22.12+ requirement is covered by the existing
+Node 22.19+ development requirement; it is not a shipped runtime dependency.
 
 ## Node 26 development types with a Node 20 runtime minimum
 
