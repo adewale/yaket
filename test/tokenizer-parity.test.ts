@@ -35,6 +35,12 @@ describe("tokenizer and sentence splitting parity", () => {
     expect(splitSentences(preFilter("Soft wrap\ncontinues here"))).toEqual(["Soft wrap continues here"]);
   });
 
+  it("keeps a bracketed citation together after a quotation that ends before et al.", () => {
+    // Output of Python. The space before "et al." belongs to the previous segment.
+    expect(splitSentences('a (a." et al. .')).toEqual(['a (a." et al. .']);
+    expect(splitSentences('a a." et al. .')).toEqual(['a a." et al.', "."]);
+  });
+
   it("splits lowercase contractions only, whatever letter precedes the apostrophe", () => {
     expect(tokenizeWords("İstanbul's İ’m WE'RE")).toEqual(["İstanbul", "'s", "İ", "’m", "WE'RE"]);
   });

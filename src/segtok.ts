@@ -73,6 +73,7 @@ const UPPER_CASE_END = new RegExp(String.raw`(?<![${W}])[\p{Lu}\p{Lt}]\p{L}*\.[$
 const UPPER_CASE_START = new RegExp(
   String.raw`^(?:(?:\(\p{Nd}{4}\)[${S}])?[\p{Lu}\p{Lt}]\p{L}*|\p{Nd}+)[.,:][${S}]+`, "u",
 );
+const ET_AL = " et al. ";
 const SHORT_SENTENCE_LENGTH = 55;
 const PYTHON_SPACE = new RegExp(String.raw`[${S}\x1c-\x1f]`, "u");
 
@@ -84,8 +85,8 @@ export function splitMulti(text: string): string[] {
     if (sentence.length > 0) sentences.push(sentence);
   };
 
-  // Offsets keep repeated joins linear. `tail` is the last joined segment; the
-  // patterns for the end of a sentence never reach back past its start.
+  // Offsets keep repeated joins linear. `tail` is the last joined segment. Of the
+  // checks for the end of a sentence, only ET_AL can reach back past its start.
   let start = 0;
   let end = -1;
   let tail = "";
@@ -98,7 +99,7 @@ export function splitMulti(text: string): string[] {
       const short = isShort(segment) || isShort(text.slice(start, Math.min(end, start + 2 * SHORT_SENTENCE_LENGTH)));
       const joins = (BEFORE_LOWER_END.test(tail) && LOWER_WORD_START.test(segment))
         || (short && [round, square].some((brackets) => brackets.isOpen() && (
-          brackets.closesEarlier(segment) || tail.endsWith(" et al. ")
+          brackets.closesEarlier(segment) || (end - start >= ET_AL.length && text.endsWith(ET_AL, end))
           || (UPPER_CASE_END.test(tail) && UPPER_CASE_START.test(segment))
         )))
         || CONTINUATION_START.test(segment);
