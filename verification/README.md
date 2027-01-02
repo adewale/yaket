@@ -94,7 +94,8 @@ sources of expected results.
   never reach extraction. Inject release interruptions before and after
   publication and require exactly one successful upload.
 - With the pinned Python environment, compare shrinkable generated batches
-  and every ranked item in the 32-document multilingual corpus. See
+  and every ranked item in the 39-document multilingual corpus (570 positions).
+  Seven new inputs also pin scores for offline checks. See
   [the score exception](../docs/algorithm-drift.md) and
   [setup instructions](../CONTRIBUTING.md).
 
@@ -134,6 +135,15 @@ first. Tests inject a missing match and check that both scans skip long
 unmatched tails.
 
 ## Mutation results
+
+### Current audit
+
+The [2027-01-02 audit](../docs/audits/mutation-testing-2027-01-02.md)
+records fresh baseline and strengthened-suite runs, with direct kills kept
+separate from timeouts. It also records the integrated Stryker 10 / Vitest 5
+validation separately: the new mutator version changes the denominator, so
+its score must not be treated as a like-for-like test-suite improvement over
+Stryker 9. Earlier runs below are historical evidence, not the current score.
 
 ### Similarity follow-up
 

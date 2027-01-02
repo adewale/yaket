@@ -23,6 +23,13 @@ change for many texts.** To fix Python's known mistakes, set
 
 ### Added
 
+- Broader frozen and live Python parity coverage for multilingual raw prose,
+  mixed scripts, and punctuation-spaced counterparts, including score checks.
+  Dataset reports now check exact rank and score agreement as well as overlap.
+- Refreshed Bobbin validation against its current adapter, testing both default
+  extraction and opt-in improvements without changing its independent naive mode.
+- Mutation-audit regressions for strategy composition, custom scorer inputs,
+  sentence metadata isolation and virtual scoring.
 - The `improvements` option and the `--improvements` CLI flag. Besides the fixes
   above they improve links, email addresses, curly apostrophes, combining accents
   and the Lithuanian and Slovak stopwords.
@@ -30,6 +37,10 @@ change for many texts.** To fix Python's known mistakes, set
 
 ### Changed
 
+- Upgrade the Vitest/coverage pair to 5.1.2 and the Stryker core/checker/runner
+  trio to 10.3.0 together. Dependabot now groups these families for major
+  updates too; TypeScript 7 remains deferred until lint peer support is ready.
+  Development uses Node 22.19+; the built library still supports Node 20.
 - Split sentences and words with the rules of `segtok`, like Python. This affects
   text with URLs, email addresses, HTML entities, words that start with a digit,
   curly apostrophes, initials or abbreviations. Extraction takes longer as a

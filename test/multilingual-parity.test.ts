@@ -3,10 +3,24 @@ import { describe, expect, it } from "vitest";
 
 import { benchmarkPython } from "../scripts/python-yake.js";
 import { extractKeywords, supportedLanguages } from "../src/index.js";
+import { datasetRegressionCases } from "./fixtures/dataset-regressions.js";
 import { compareRankings, multilingualCases } from "./fixtures/multilingual.js";
 import { hasPythonReference } from "./helpers/python-reference.js";
 
 describe.skipIf(!hasPythonReference)("live multilingual parity", () => {
+  it("matches dataset excerpts with exact score ties and space-joined punctuation", () => {
+    const upstream = benchmarkPython(datasetRegressionCases);
+    for (const [index, fixture] of datasetRegressionCases.entries()) {
+      const reference = upstream[index]!.keywords;
+      const actual = extractKeywords(fixture.text, { language: fixture.language, n: 3, top: fixture.top });
+      expect(reference.map(([keyword]) => keyword), fixture.name).toEqual(fixture.expected);
+      expect(actual.map(([keyword]) => keyword), fixture.name).toEqual(fixture.expected);
+      for (const [rank, [keyword, score]] of actual.entries()) {
+        expect(Math.abs(score - reference[rank]![1]), `${fixture.name}: ${keyword}`).toBeLessThanOrEqual(1e-12);
+      }
+    }
+  });
+
   it("matches every returned keyword, position, and score with default options", () => {
     const upstream = benchmarkPython(multilingualCases);
     let matchedPositions = 0;
@@ -19,6 +33,8 @@ describe.skipIf(!hasPythonReference)("live multilingual parity", () => {
 
       const options = { language, n: 3, top };
       const actual = extractKeywords(text, options);
+      expect(reference, name).toHaveLength(top);
+      expect(actual, name).toHaveLength(reference.length);
       const { shared, sameRank } = compareRankings(actual.map(([keyword]) => keyword), pythonKeywords);
       expect(shared, name).toBe(top);
       expect(sameRank, name).toBe(top);
@@ -29,8 +45,23 @@ describe.skipIf(!hasPythonReference)("live multilingual parity", () => {
         expect(Math.abs(score - reference[rank]![1]), `${name}: ${keyword}`).toBeLessThanOrEqual(1e-12);
       }
     }
-    expect(sharedKeywords).toBeGreaterThanOrEqual(350);
-    expect(matchedPositions).toBeGreaterThanOrEqual(350);
+    const total = multilingualCases.reduce((sum, fixture) => sum + fixture.top, 0);
+    expect(sharedKeywords).toBe(total);
+    expect(matchedPositions).toBe(total);
+  });
+});
+
+describe("frozen multilingual and dataset excerpt parity", () => {
+  it.each([...multilingualCases, ...datasetRegressionCases])("matches all pinned ranks and available scores: $name", (fixture) => {
+    const { name, language, text, top, expected, expectedScores } = fixture;
+    const actual = extractKeywords(text, { language, n: 3, top });
+    expect(actual.map(([keyword]) => keyword), name).toEqual(expected);
+    if (expectedScores != null) {
+      expect(expectedScores, name).toHaveLength(actual.length);
+      for (const [rank, [keyword, score]] of actual.entries()) {
+        expect(Math.abs(score - expectedScores[rank]!), `${name}: ${keyword}`).toBeLessThanOrEqual(1e-12);
+      }
+    }
   });
 });
 

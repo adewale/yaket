@@ -6,12 +6,25 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # These packages use matching/exact peer versions. Include major updates
+      # so Dependabot cannot propose an uninstallable half-upgrade.
+      vitest:
+        patterns:
+          - vitest
+          - "@vitest/*"
+      stryker:
+        patterns:
+          - "@stryker-mutator/*"
       development-tooling:
         update-types:
           - minor
           - patch
         patterns:
           - "*"
+        exclude-patterns:
+          - vitest
+          - "@vitest/*"
+          - "@stryker-mutator/*"
   - package-ecosystem: github-actions
     directory: /
     schedule:

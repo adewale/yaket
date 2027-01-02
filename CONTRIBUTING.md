@@ -13,8 +13,12 @@ cd yaket
 npm install
 ```
 
-Dependabot monitors npm tooling weekly. After dependency changes, run
-`npm audit` and the checks below. Scoped overrides in `package.json` keep
+Dependabot monitors npm tooling weekly. Vitest and Stryker updates are grouped
+by family, including major upgrades: update `vitest` with `@vitest/coverage-v8`,
+and update all three `@stryker-mutator/*` packages together. Do not bypass peer
+conflicts with `--force` or `--legacy-peer-deps`. TypeScript upgrades must also
+satisfy `typescript-eslint`'s supported compiler range.
+After dependency changes, run `npm audit` and the checks below. Scoped overrides in `package.json` keep
 Stryker's minimatch and semver, Miniflare's ws, and typed-rest-client's qs on
 patched versions. Remove each override once its parent package permits the
 patched range. Changes to Stryker's dependencies
@@ -44,13 +48,22 @@ npm run bundle-size              # writes docs/benchmarks/bundle-size.md
 
 The Python-gated tests (`test/python-parity.test.ts`,
 `test/differential-fuzz.test.ts`, `test/seqm-parity.test.ts`,
-`test/multilingual-parity.test.ts`) auto-skip
+`test/segtok-parity.test.ts`, `test/multilingual-parity.test.ts`, and
+`test/improvements.test.ts`) auto-skip
 when no upstream YAKE checkout is available. To run them the way CI does:
 
 ```bash
+# Use Python 3.12 and a virtual environment; do not install the pinned
+# reference dependencies into a system-managed Python environment.
+python3.12 -m venv /tmp/yaket-python-venv
+. /tmp/yaket-python-venv/bin/activate
 scripts/setup-python-parity.sh   # pinned upstream YAKE in /tmp/yake + pinned deps
 YAKET_REQUIRE_PYTHON_REFERENCE=1 npm run test:python-parity
 ```
+
+The setup script requires a new checkout path. Reuse an existing pinned
+checkout by activating its Python environment and running the test command
+without repeating setup.
 
 `YAKET_PYTHONPATH` overrides the checkout location (default `/tmp/yake`).
 With `YAKET_REQUIRE_PYTHON_REFERENCE=1` a missing checkout fails instead of
