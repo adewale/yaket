@@ -31,8 +31,9 @@ const VALID_DEDUP_FUNC_NAMES = new Set<DedupFunctionName>(["seqm", "levs", "jaro
  * construct options from a plain JS object or JSON payload (where the
  * TypeScript guard does not apply) get a loud error instead of silent
  * fallback to defaults.
+ * @internal Shared with document option snapshots to preserve legacy guards.
  */
-const REMOVED_OPTION_KEYS: ReadonlyArray<[string, string]> = [
+export const REMOVED_OPTION_KEYS: ReadonlyArray<[string, string]> = [
   ["lan", "language"],
   ["dedup_lim", "dedupLim"],
   ["dedup_func", "dedupFunc"],

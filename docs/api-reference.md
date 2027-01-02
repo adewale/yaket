@@ -161,6 +161,9 @@ language change uses that same snapshot. Returned IDs and titles reflect
 the document before hooks run. Metadata and strategy objects retain their
 references. Use fresh metadata objects when reusing input records.
 
+Snapshots include inherited options and prototype getters. Removed option
+aliases are rejected on the prototype chain as well as on the options object.
+
 `DocumentExtractionOptions` also supports:
 
 - `includeTitleInText`
@@ -172,6 +175,11 @@ references. Use fresh metadata objects when reusing input records.
 ### `estimateSerializedBytes(value)`
 
 Use these when pipeline consumers need deterministic caching, diffing, or lightweight payload-size estimation.
+
+Serialization preserves normal JSON semantics (including Dates, boxed
+primitives, and `toJSON()` methods), then sorts the resulting object keys.
+Cycles, BigInt values, and top-level values without a JSON representation
+raise a `TypeError`.
 
 ## Stopwords
 
@@ -208,6 +216,11 @@ Creates a custom `StopwordProvider` from user-supplied stopword text or iterable
 ### `TextHighlighter`
 
 Utility for wrapping extracted keywords in HTML markers.
+
+Source content is plain text and is HTML-escaped, including in unmatched
+output. Custom `highlightPre` and `highlightPost` values are trusted wrapper
+markup, and must not come from untrusted document content. Previously escaped
+input is escaped again so that its literal source text is preserved.
 
 ## Similarity and Diagnostics
 

@@ -36,61 +36,49 @@ export function parseCliArgs(argv: string[]): CliArgs {
   };
 
   for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const next = argv[index + 1];
+    const token = argv[index]!;
+    const equals = token.startsWith("--") ? token.indexOf("=") : -1;
+    const arg = equals < 0 ? token : token.slice(0, equals);
+    const inline = equals >= 0;
+    const next = inline ? token.slice(equals + 1) : argv[index + 1];
+
+    if (inline && (arg === "--help" || arg === "--verbose")) {
+      result.parseErrors.push(`${arg} does not accept a value`);
+      continue;
+    }
 
     switch (arg) {
       case "-ti":
       case "--text-input":
-        if (next == null) {
-          result.parseErrors.push(`${arg} requires a value`);
-          break;
-        }
-        result.textInput = next;
-        index += 1;
+        index += assignStringArg(result, arg, next, "textInput", inline);
         break;
       case "-i":
       case "--input-file":
-        if (next == null) {
-          result.parseErrors.push(`${arg} requires a value`);
-          break;
-        }
-        result.inputFile = next;
-        index += 1;
+        index += assignStringArg(result, arg, next, "inputFile", inline);
         break;
       case "-l":
       case "--language":
-        if (next == null) {
-          result.parseErrors.push(`${arg} requires a value`);
-          break;
-        }
-        result.language = next;
-        index += 1;
+        index += assignStringArg(result, arg, next, "language", inline);
         break;
       case "-n":
       case "--ngram-size":
-        index += assignNumberArg(result, arg, next, "ngramSize");
+        index += assignNumberArg(result, arg, next, "ngramSize", inline);
         break;
       case "-df":
       case "--dedup-func":
-        if (next == null) {
-          result.parseErrors.push(`${arg} requires a value`);
-          break;
-        }
-        result.dedupFunc = next;
-        index += 1;
+        index += assignStringArg(result, arg, next, "dedupFunc", inline);
         break;
       case "-dl":
       case "--dedup-lim":
-        index += assignNumberArg(result, arg, next, "dedupLim");
+        index += assignNumberArg(result, arg, next, "dedupLim", inline);
         break;
       case "-ws":
       case "--window-size":
-        index += assignNumberArg(result, arg, next, "windowSize");
+        index += assignNumberArg(result, arg, next, "windowSize", inline);
         break;
       case "-t":
       case "--top":
-        index += assignNumberArg(result, arg, next, "top");
+        index += assignNumberArg(result, arg, next, "top", inline);
         break;
       case "-v":
       case "--verbose":
@@ -99,6 +87,8 @@ export function parseCliArgs(argv: string[]): CliArgs {
       case "--help":
         result.help = true;
         break;
+      default:
+        result.parseErrors.push(`Unknown option or argument: ${token}`);
     }
   }
 
@@ -148,14 +138,14 @@ export function formatCliOutput(keywords: KeywordScore[], verbose: boolean): str
 }
 
 export function helpText(): string {
-  return "Usage: yaket [OPTIONS]\n\nOptions:\n  -ti, --text-input TEXT     Input text\n  -i, --input-file TEXT      Input file\n  -l, --language TEXT        Language\n  -n, --ngram-size INTEGER   Max size of the ngram\n  -df, --dedup-func TEXT     Deduplication function (levs|jaro|seqm)\n  -dl, --dedup-lim FLOAT     Deduplication limit\n  -ws, --window-size INT     Window size\n  -t, --top INTEGER          Number of keywords to extract\n  -v, --verbose              Print keyword-score pairs as JSON\n  --help                     Show this message\n";
+  return "Usage: yaket [OPTIONS]\n\nOptions:\n  -ti, --text-input TEXT     Input text\n  -i, --input-file TEXT      Input file\n  -l, --language TEXT        Language\n  -n, --ngram-size INTEGER   Max size of the ngram\n  -df, --dedup-func TEXT     Deduplication function (levs|jaro|seqm)\n  -dl, --dedup-lim FLOAT     Deduplication limit\n  -ws, --window-size INT     Window size\n  -t, --top INTEGER          Number of keywords to extract\n  -v, --verbose              Print keyword-score pairs as JSON\n  --help                     Show this message\n\nUse --text-input=TEXT for literal text starting with a dash.\n";
 }
 
 export function runCli(argv: string[], deps: Partial<CliDeps> = {}): number {
   const runtime = buildDeps(deps);
   const args = parseCliArgs(argv);
 
-  if (args.help) {
+  if (args.help && args.parseErrors.length === 0) {
     runtime.stdout(helpText());
     return 0;
   }
@@ -204,7 +194,16 @@ function cliOptions(args: CliArgs): KeywordExtractorOptions {
   return options;
 }
 
-function assignNumberArg(args: CliArgs, flag: string, next: string | undefined, key: "ngramSize" | "dedupLim" | "windowSize" | "top"): number {
+function assignStringArg(args: CliArgs, flag: string, next: string | undefined, key: "textInput" | "inputFile" | "language" | "dedupFunc", inline: boolean): number {
+  if (next == null || (!inline && next.startsWith("-"))) {
+    args.parseErrors.push(`${flag} requires a value`);
+    return 0;
+  }
+  args[key] = next;
+  return inline ? 0 : 1;
+}
+
+function assignNumberArg(args: CliArgs, flag: string, next: string | undefined, key: "ngramSize" | "dedupLim" | "windowSize" | "top", inline: boolean): number {
   if (next == null) {
     args.parseErrors.push(`${flag} requires a value`);
     return 0;
@@ -213,11 +212,11 @@ function assignNumberArg(args: CliArgs, flag: string, next: string | undefined, 
   const value = Number(next);
   if (next.trim() === "" || !Number.isFinite(value)) {
     args.parseErrors.push(`${flag} must be numeric`);
-    return 1;
+    return inline ? 0 : 1;
   }
 
   args[key] = value;
-  return 1;
+  return inline ? 0 : 1;
 }
 
 function buildDeps(deps: Partial<CliDeps>): CliDeps {
