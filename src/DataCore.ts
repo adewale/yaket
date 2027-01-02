@@ -5,7 +5,7 @@ import { DirectedGraph } from "./graph.js";
 import { SingleWord } from "./SingleWord.js";
 import type { CandidateNormalizer, Lemmatizer, MultiWordScorer, SingleWordScorer, TextProcessor } from "./strategies.js";
 import { defaultTextProcessor } from "./strategies.js";
-import { DEFAULT_EXCLUDE, getTag, preFilter } from "./utils.js";
+import { DEFAULT_EXCLUDE, getTag, isDetachedSuffix, preFilter } from "./utils.js";
 
 type BlockWord = [tag: string, word: string, term: SingleWord, normalizedWord: string];
 
@@ -90,7 +90,7 @@ export class DataCore {
    */
   tryBuildCandidate(candidateString: string): ComposedWord | null {
     const tokenizedWords = this.textProcessor.tokenizeWords(candidateString)
-      .filter((token) => !((token.startsWith("'") || token.startsWith("’")) && token.length > 1) && token.length > 0);
+      .filter((token) => token.length > 0 && !isDetachedSuffix(token));
 
     const candidateTerms: NormalizedCandidateTerm[] = [];
     for (const [index, word] of tokenizedWords.entries()) {
@@ -135,13 +135,13 @@ export class DataCore {
     }
 
     const avgTf = totalTf / count;
-    let squaredDeviations = 0;
+    const squaredDeviations: number[] = [];
     for (const term of this.terms.values()) {
       if (!term.stopword) {
-        squaredDeviations += (term.tf - avgTf) ** 2;
+        squaredDeviations.push((term.tf - avgTf) ** 2);
       }
     }
-    const stdTf = Math.sqrt(squaredDeviations / count);
+    const stdTf = Math.sqrt(pairwiseSum(squaredDeviations) / count);
 
     const context = features === undefined
       ? { maxTf, avgTf, stdTf, numberOfSentences: this.numberOfSentences }
@@ -236,8 +236,7 @@ export class DataCore {
       simpleUniqueTerm = simpleUniqueTerm.replaceAll(punctuation, "");
     }
 
-    // The ASCII "n't" is short enough to be a stopword once its apostrophe is removed.
-    const isStopword = this.stopwordSet.has(uniqueTerm) || uniqueTerm === "n’t" || [...simpleUniqueTerm].length < 3;
+    const isStopword = this.stopwordSet.has(uniqueTerm) || [...simpleUniqueTerm].length < 3;
     const term = new SingleWord(uniqueTerm, this.terms.size, this.g);
     term.stopword = isStopword;
 
@@ -280,10 +279,10 @@ export class DataCore {
   private build(text: string, windowSize: number, n: number): void {
     const filtered = preFilter(text);
     for (const sentence of this.textProcessor.splitSentences(filtered)) {
-      const tokens = this.textProcessor.tokenizeWords(sentence)
-        .filter((token) => !((token.startsWith("'") || token.startsWith("’")) && token.length > 1) && token.length > 0);
+      const tokens = this.textProcessor.tokenizeWords(sentence).filter((token) => token.length > 0);
+      // As upstream, a sentence that only holds dropped tokens still counts.
       if (tokens.length > 0) {
-        this.sentencesStr.push(tokens);
+        this.sentencesStr.push(tokens.filter((token) => !isDetachedSuffix(token)));
       }
     }
 
@@ -388,6 +387,29 @@ export class DataCore {
 
     return normalized;
   }
+}
+
+/** Adds in NumPy's order, so that the last bit, which can decide a near tie, agrees with Python. */
+function pairwiseSum(values: readonly number[], start = 0, end = values.length): number {
+  const count = end - start;
+  if (count > 128) {
+    const half = Math.floor(count / 2);
+    const middle = start + half - (half % 8);
+    return pairwiseSum(values, start, middle) + pairwiseSum(values, middle, end);
+  }
+
+  let index = start;
+  let sum = 0;
+  if (count >= 8) {
+    const lanes = values.slice(start, start + 8);
+    for (index += 8; index + 8 <= end; index += 8) {
+      for (let lane = 0; lane < 8; lane += 1) lanes[lane]! += values[index + lane]!;
+    }
+    const [a, b, c, d, e, f, g, h] = lanes as [number, number, number, number, number, number, number, number];
+    sum = ((a + b) + (c + d)) + ((e + f) + (g + h));
+  }
+  for (; index < end; index += 1) sum += values[index]!;
+  return sum;
 }
 
 function finiteScore(score: number, hook: "singleWordScorer" | "multiWordScorer"): number {

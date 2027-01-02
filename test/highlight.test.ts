@@ -63,6 +63,11 @@ describe("TextHighlighter", () => {
       .toBe("<mark>machine\nlearning</mark> and <mark>machine  learning</mark>");
   });
 
+  it("matches contractions that the tokenizer separated", () => {
+    expect(new TextHighlighter().highlight("The team’s plan. We don’t ship.", ["team ’s plan", "do n’t ship"]))
+      .toBe("The <mark>team’s plan</mark>. We <mark>don’t ship</mark>.");
+  });
+
   it("treats combining marks and zero-width joiners as part of a word", () => {
     const highlighter = new TextHighlighter();
     for (const [text, keyword] of [["हिन्दी", "हिन"], ["cafe\u0301", "cafe"], ["می\u200cخواهم", "خواهم"]] as const) {

@@ -35,8 +35,8 @@ describe("tokenizer and sentence splitting parity", () => {
     expect(splitSentences(preFilter("Soft wrap\ncontinues here"))).toEqual(["Soft wrap continues here"]);
   });
 
-  it("uses original string offsets when lowercase expands a character before an apostrophe", () => {
-    expect(tokenizeWords("İstanbul's İ’m WE'RE")).toEqual(["İstanbul", "'s", "İ", "’m", "WE", "'RE"]);
+  it("splits lowercase contractions only, whatever letter precedes the apostrophe", () => {
+    expect(tokenizeWords("İstanbul's İ’m WE'RE")).toEqual(["İstanbul", "'s", "İ", "’m", "WE'RE"]);
   });
 
   it("tags Unicode decimal digits consistently and excludes them from keywords", () => {
@@ -188,19 +188,22 @@ describe("tokenizer and sentence splitting parity", () => {
     ]);
   });
 
-  it("splits negative contractions with either apostrophe and never ranks them", () => {
-    expect(tokenizeWords("don’t can't ISN’T")).toEqual(["do", "n’t", "ca", "n't", "IS", "N’T"]);
-    const text = "We don't ship on Fridays because teams don't test releases. Customers don't wait.";
-    expect(extractKeywords(text.replaceAll("'", "’"))).toEqual(extractKeywords(text));
+  it("splits negative contractions with either apostrophe", () => {
+    expect(tokenizeWords("don’t can't ISN’T")).toEqual(["do", "n’t", "ca", "n't", "ISN’T"]);
+    // Only the ASCII form is short enough to count as a stopword. Python YAKE
+    // ranks the curly one, which this expectation was taken from.
+    const text = "We don’t ship on Fridays because teams don’t test releases. Customers don’t wait.";
+    expect(extractKeywords(text, { top: 3 }).map(([keyword]) => keyword))
+      .toEqual(["n’t test releases", "ship on Fridays", "Fridays because teams"]);
   });
 
-  it("keeps initials with the name but still ends a sentence after a lone capital", () => {
-    // Expected splits are segtok's, except that it separates "met J." from "K.".
+  it("keeps initials with a name except before another initial", () => {
     expect(splitSentences("George W. Bush met J. K. Rowling. E. coli grows.")).toEqual([
-      "George W. Bush met J. K. Rowling.", "E. coli grows.",
+      "George W. Bush met J.", "K. Rowling.", "E. coli grows.",
     ]);
-    expect(splitSentences("We chose plan B. Then we left.")).toEqual(["We chose plan B.", "Then we left."]);
-    expect(tokenizeWords("George W. Bush chose plan B.")).toEqual(["George", "W.", "Bush", "chose", "plan", "B", "."]);
+    expect(splitSentences("As shown by J. Smith et al., J. Biol. Chem. We chose plan B. Then we left.")).toEqual([
+      "As shown by J. Smith et al., J. Biol.", "Chem.", "We chose plan B.", "Then we left.",
+    ]);
     expect(extractKeywords("George W. Bush visited Texas. George W. Bush spoke about energy policy.").map(([keyword]) => keyword))
       .toContain("George W. Bush");
   });
@@ -224,9 +227,13 @@ describe("tokenizer and sentence splitting parity", () => {
   });
 
   it("keeps URLs and email addresses whole and out of the keywords", () => {
-    expect(tokenizeWords("See https://x.org/a_b?c=d. Mail joe.b+c@mail.example.com, or (www.foo.com/bar/)!")).toEqual([
-      "See", "https://x.org/a_b?c=d", ".", "Mail", "joe.b+c@mail.example.com", ",", "or", "(", "www.foo.com/bar/", ")", "!",
+    expect(tokenizeWords("See https://x.org/a_b?c=d or joe.b+c@mail.example.com or (http://foo.com/bar/)!")).toEqual([
+      "See", "https://x.org/a_b?c=d or joe.b+c@mail.example.com", "or", "(", "http://foo.com/bar/", ")", "!",
     ]);
+    // A URL's user part reaches any later "@" in segtok. It also needs a scheme
+    // and does not recognize an address that punctuation follows.
+    expect(tokenizeWords("Mail joe@x.org today")).toEqual(["Mail", "joe@x.org", "today"]);
+    expect(tokenizeWords("www.foo.com/bar http://x.org.")).toEqual(["www.foo.com", "/", "bar", "http", "://", "x.org", "."]);
     const keywords = extractKeywords("Read the report at https://www.example.com/blog/post-title?utm_source=x before asking joe@example.com today.");
     expect(keywords.map(([keyword]) => keyword).filter((keyword) => /http|blog|post|utm|source|joe|example/u.test(keyword))).toEqual([]);
   });
@@ -235,9 +242,16 @@ describe("tokenizer and sentence splitting parity", () => {
     expect(tokenizeWords("می\u200cخواهم کتاب\u200cهای خوب")).toEqual(["می\u200cخواهم", "کتاب\u200cهای", "خوب"]);
   });
 
+  it("decodes character references like Python's html.unescape", () => {
+    expect(tokenizeWords("AT&amp;T&nbsp;says &lt;b&gt; caf&eacute; &#8217;n &#x80; &copy2 &notit; &bogus; &#0;")).toEqual([
+      "AT", "&", "T", "says", "<", "b", ">", "café", "’n", "€", "©", "2", "¬", "it", ";", "&", "bogus", ";", "\ufffd",
+    ]);
+  });
+
   it("does not rescan the sentence prefix at each terminal", () => {
-    // The quadratic version took several minutes on this input.
-    const text = "#! ".repeat(400_000);
-    expect(splitSentences(text)).toEqual([text.trim()]);
+    // A quadratic version takes several minutes on these inputs.
+    expect(splitSentences("#! ".repeat(400_000))).toHaveLength(400_000);
+    expect(splitSentences("is. ".repeat(300_000))).toHaveLength(1);
+    expect(tokenizeWords("a://b.c/(".repeat(30_000)).length).toBeGreaterThan(0);
   });
 });

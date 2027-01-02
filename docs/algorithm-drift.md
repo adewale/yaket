@@ -9,22 +9,28 @@ shows differences on unseen English text.
 
 ## Tokenization and normalization
 
-Yaket implements sentence and word splitting in JavaScript. A separate full
-stop in `Arquivo.pt . Nesta` stays a separate token. Spaced punctuation,
-stable ordering and first-sentence scoring resolved the previously tracked
-Portuguese, Arabic and Spanish ranking differences. Disabling deduplication
-alone left the Portuguese disagreement in place.
+`src/segtok.ts` ports the sentence and word splitting rules of `segtok`, which
+Python YAKE uses. `test/segtok-parity.test.ts` compares sentences, tokens and
+tags with Python on generated text. Quirks are kept on purpose. For example,
+`J. K. Rowling` is split after a lowercase word, `www.foo.com/bar` is split at
+the slash, and a curly `n’t` can be a keyword. Three limits remain.
 
-Blank lines separate paragraphs, including a title and a lowercase or non-Latin
-body. Unicode decimal digits receive numeric tags. Abbreviations, punctuation,
-contractions and mixed scripts outside the corpus can still differ from
-`segtok`. Results preserve the first observed surface form in `keyword` and use
+- Yaket decodes numeric character references and the HTML 4 entities. Python
+  also decodes about 2,000 rarer HTML 5 names.
+- A chemical formula may have at most 100 elements before a subscript. The
+  limit prevents quadratic time on crafted text.
+- Characters added to Unicode after the version Python uses can be classified
+  differently.
+
+Python YAKE replaces every newline with a space before it splits. A heading
+then runs into the text below it, so `Edge Runtimes`, a blank line and
+`Cloudflare deploys workers` give the keyword `Edge Runtimes Cloudflare`.
+Yaket ends a sentence at a blank line and before a line that starts with a
+capital A to Z. Replace newlines with spaces to get Python's result.
+
+Results preserve the first observed surface form in `keyword` and use
 `normalizedKeyword` for matching. Explicit stopwords take precedence over
 the term index's trailing-s rule.
-
-Yaket treats the curly `n’t` as a stopword, as both systems do for the straight
-`n't`. Python can rank it as a keyword. Initials follow `segtok`, except that
-Yaket also keeps runs such as `met J. K. Rowling` in one sentence.
 
 Yaket trims bundled stopword entries. Python retains the trailing space in
 the Italian entry for `città`. The default rankings match on the capital-city
@@ -35,9 +41,8 @@ under identical rules. The score tolerance for matched inputs is 1e-12.
 ## Scoring and ranking
 
 Yaket sorts by increasing finite score and then by insertion order on exact
-ties. The first sentence's position and the casing score of a term occurring
-three times use the nearest binary64 value of ln(3). Other runtime rounding differences can still move
-nearly tied phrases.
+ties. Logarithms are rounded to the nearest binary64 value and squared
+deviations are added in NumPy's order, so that near ties also rank as in Python.
 
 Two numerical safeguards deliberately differ from upstream behavior in
 degenerate configurations.

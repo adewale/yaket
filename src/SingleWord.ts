@@ -1,11 +1,6 @@
 import { featureEnabled, type FeatureName } from "./features.js";
 import { DirectedGraph } from "./graph.js";
-
-// Correctly rounded ln(3). V8's Math.log(3) can be one ULP low, enough
-// to change near ties via first-sentence position or a frequency of three.
-function logCount(value: number): number {
-  return value === 3 ? 1.0986122886681098 : Math.log(value);
-}
+import { preciseLog } from "./log.js";
 
 interface GraphMetrics {
   revision: number;
@@ -101,12 +96,12 @@ export class SingleWord {
 
     this.wfreq = featureEnabled(features, "wfreq") ? this.tf / (stats.avgTf + stats.stdTf) : 0;
     this.wspread = featureEnabled(features, "wspread") ? this.occurs.size / stats.numberOfSentences : 0;
-    this.wcase = featureEnabled(features, "wcase") ? Math.max(this.tfA, this.tfN) / (1 + logCount(this.tf)) : 0;
+    this.wcase = featureEnabled(features, "wcase") ? Math.max(this.tfA, this.tfN) / (1 + preciseLog(this.tf)) : 0;
 
     if (featureEnabled(features, "wpos")) {
       const sentenceIds = [...this.occurs.keys()].sort((a, b) => a - b);
       const position = median(sentenceIds);
-      this.wpos = Math.log(logCount(3 + position));
+      this.wpos = preciseLog(preciseLog(3 + position));
     } else {
       this.wpos = 1;
     }

@@ -10,8 +10,8 @@ describe("Bobbin validation corpus", () => {
 
     expect(keywords).toEqual([
       { keyword: "vertical", score: 0.17777439245462645 },
-      { keyword: "gizmo and dreamer", score: 0.18107633969826237 },
-      { keyword: "platforms", score: 0.18904181613756502 },
+      { keyword: "gizmo and dreamer", score: 0.1810763396982624 },
+      { keyword: "platforms", score: 0.18904181613756504 },
       { keyword: "absorbed", score: 0.226396901979683 },
       { keyword: "consumer", score: 0.2597043637758384 },
     ]);

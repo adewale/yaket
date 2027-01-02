@@ -35,7 +35,10 @@ export class TextHighlighter {
     const covered = new Uint8Array(text.length);
 
     for (const keyword of normalizeKeywords(keywords, this.maxNgramSize)) {
-      const escaped = keyword.split(/\s+/).map(escapeRegExp).join("\\s+");
+      // The tokenizer separates "don’t" into "do n’t", so that space may be missing in the source.
+      const escaped = keyword.split(/\s+/)
+        .map((word, index) => (index === 0 ? "" : /^n?['’]/iu.test(word) ? "\\s*" : "\\s+") + escapeRegExp(word))
+        .join("");
       const pattern = new RegExp(`(^|[^\\p{L}\\p{M}\\p{Nd}\\u200C\\u200D])(${escaped})(?=$|[^\\p{L}\\p{M}\\p{Nd}\\u200C\\u200D])`, "giu");
 
       for (const match of text.matchAll(pattern)) {

@@ -4,9 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-- Keep URLs, email addresses, digit-initial words, initials and words with
-  zero-width joiners whole. Split curly-quote contractions, and end sentences
-  after "no." and "etc." before a capital. These changes can affect rankings.
+- Split sentences and words with the rules of `segtok`, like Python YAKE. This
+  changes the keywords of text with URLs, email addresses, HTML entities,
+  words that start with a digit, curly apostrophes, initials or abbreviations.
+  Paragraph boundaries still differ (`docs/algorithm-drift.md`).
+- Rank near ties in Python's order on every JavaScript engine.
+- Repair the accented letters in the Lithuanian and Slovak stopword lists.
 - Fix the `noLang` fallback of static stopword providers, and read stopword
   strings as newline-separated words.
 - Treat a missing document body as empty.

@@ -60,6 +60,11 @@ describe("stopword exports", () => {
     expect(getStopwordText("no")).toBe(bundledStopwordTexts["no"]);
   });
 
+  it("bundles no stopword with a lost character", () => {
+    expect(Object.entries(bundledStopwordTexts).filter(([, text]) => text.includes("\ufffd"))).toEqual([]);
+    expect(loadStopwords("sk")).toContain("ktorý");
+  });
+
   it("reads a stopword string as newline-separated words", () => {
     const text = "The cat and the dog ate food";
     const stopwords = getStopwordText("en");

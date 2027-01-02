@@ -159,7 +159,10 @@ Runtime boundary key:
 | `src/DataCore.ts` | Document state, candidate generation, co-occurrence graph, feature preparation |
 | `src/SingleWord.ts` | Single-word feature accumulation and scoring |
 | `src/ComposedWord.ts` | Multi-word candidate validation and scoring |
-| `src/utils.ts` | Pre-filtering, sentence splitting, tokenization, YAKE tag logic |
+| `src/utils.ts` | Pre-filtering, sentence and word splitting entry points, YAKE tag logic |
+| `src/segtok.ts` | Port of segtok's sentence segmenter and web tokenizer |
+| `src/html-entities.ts` | Character reference decoding used by the tokenizer |
+| `src/log.ts` | Correctly rounded logarithm for stable near ties |
 | `src/similarity.ts` | Levenshtein, sequence, Jaro similarity, configurable `SimilarityCache` |
 | `src/stopwords.ts` | Bundled stopword loading |
 | `src/strategies.ts` | Pluggable strategy and result interfaces (incl. `SentenceSplitter` and `Tokenizer`) |
