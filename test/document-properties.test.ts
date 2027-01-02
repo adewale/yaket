@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   extractFromDocument, extractFromDocuments, extractFromDocumentStream,
-  serializeDocumentKeywordResult, type DocumentExtractionOptions, type InputDocument,
+  extractKeywordDetails, estimateSerializedBytes, serializeDocumentKeywordResult,
+  serializeDocumentKeywordResults, type DocumentExtractionOptions, type InputDocument,
 } from "../src/index.js";
 
 function* stopwords() {
@@ -15,6 +16,75 @@ async function* asStream(items: InputDocument[]) {
 }
 
 describe("document pipeline invariants", () => {
+  it("snapshots inherited getters, strategies, and bound document hooks in every API", async () => {
+    class Options implements DocumentExtractionOptions {
+      marker = "source";
+      get top() { return 1; }
+      get n() { return 1; }
+      get language() { return "de"; }
+      get includeTitleInText() { return false; }
+      get stopwords() { return ["hidden"]; }
+      get candidateFilter() { return (candidate: { keyword: string }) => candidate.keyword !== "alpha"; }
+      beforeExtractText(text: string) {
+        expect(this.marker).toBe("source");
+        return text;
+      }
+      afterExtractKeywords(keywords: ReturnType<typeof extractKeywordDetails>) {
+        expect(this.marker).toBe("source");
+        return keywords;
+      }
+    }
+    const options = new Options();
+    const doc = { id: "a", title: "ignoredtitle", body: "alpha hidden beta", language: "en" };
+    const expected = { id: "a", title: "ignoredtitle", language: "de", keywords: extractKeywordDetails(doc.body, options) };
+    expect(expected.keywords.map((entry) => entry.keyword)).toEqual(["beta"]);
+    expect(extractFromDocument(doc, options)).toEqual(expected);
+    expect(extractFromDocuments([doc], options)).toEqual([expected]);
+    const streamed = [];
+    for await (const item of extractFromDocumentStream(asStream([doc]), options)) streamed.push(item);
+    expect(streamed).toEqual([expected]);
+  });
+
+  it.each(["lan", "dedup_lim", "dedup_func", "windowsSize", "window_size"])("rejects inherited removed option %s in every document API", async (key) => {
+    const options = Object.create({ [key]: "legacy" }) as DocumentExtractionOptions;
+    const doc = { id: "a", body: "alpha beta" };
+    expect(() => extractFromDocument(doc, options)).toThrow(key);
+    expect(() => extractFromDocuments([doc], options)).toThrow(key);
+    await expect(extractFromDocumentStream(asStream([doc]), options).next()).rejects.toThrow(key);
+  });
+
+  it("preserves JSON metadata semantics before sorting, including toJSON results", () => {
+    class Metadata {
+      toJSON(key: string) {
+        expect(key).toBe("custom");
+        return { z: 2, a: 1 };
+      }
+    }
+    const metadata = {
+      date: new Date("2026-01-01T00:00:00Z"), custom: new Metadata(),
+      number: Object(7), boolean: Object(false), string: Object("text"),
+      omitted: undefined, array: [undefined, NaN, Infinity],
+    };
+    const result = { id: "a", language: "en", keywords: [], metadata };
+    const serialized = serializeDocumentKeywordResult(result);
+    expect(JSON.parse(serialized)).toEqual(JSON.parse(JSON.stringify(result)));
+    expect(JSON.parse(serialized).metadata.date).toBe("2026-01-01T00:00:00.000Z");
+    expect(serialized).toContain('"custom":{"a":1,"z":2}');
+    expect(serializeDocumentKeywordResults([result])).toBe(`[${serialized}]`);
+    expect(estimateSerializedBytes(result)).toBe(new TextEncoder().encode(serialized).length);
+    expect(serializeDocumentKeywordResult({ ...result, metadata: { date: new Date("2026-01-02T00:00:00Z") } }))
+      .not.toBe(serializeDocumentKeywordResult({ ...result, metadata: { date: metadata.date } }));
+  });
+
+  it("keeps JSON rejection rules for unsupported values and cycles", () => {
+    const result = { id: "a", language: "en", keywords: [], metadata: { bigint: 1n } };
+    expect(() => serializeDocumentKeywordResult(result)).toThrow(TypeError);
+    const cyclic: Record<string, unknown> = {};
+    cyclic["self"] = cyclic;
+    expect(() => serializeDocumentKeywordResult({ ...result, metadata: cyclic })).toThrow(TypeError);
+    expect(() => estimateSerializedBytes(undefined)).toThrow(/JSON representation/);
+  });
+
   it("preserves original identity when hooks edit their document", async () => {
     const metadata = { source: "notes" };
     const doc = (): InputDocument => ({ id: "a", title: "Original", body: "Alpha beta gamma", metadata });

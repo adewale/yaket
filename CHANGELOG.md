@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Audit fixes
+
+- Escape all source text in HTML highlights, including matched text and the
+  no-match path. Custom wrappers remain trusted application markup.
+- Preserve Date, boxed primitive and `toJSON()` metadata behavior during stable
+  JSON serialization. Reject values without a JSON representation.
+- Capture inherited document options and getters, and reject inherited legacy
+  aliases consistently across single, batch and streaming extraction.
+- Reject missing CLI string values and unknown arguments before extraction.
+  Support `--option=value` for values that start with a dash.
+- Refresh development dependencies and monitor npm updates with Dependabot.
+  Run tooling on Node 22 and retain built-package smoke checks on Node 20.
+
 ### Extraction and verification
 
 - Bound initialism scanning and delay result construction until selection

@@ -28,7 +28,7 @@ export class TextHighlighter {
   }
 
   /**
-   * Highlights keywords in the provided text.
+   * Highlights plain text, escaping source HTML. Wrapper markup is trusted.
    */
   highlight(text: string, keywords: Iterable<HighlightInput>): string {
     const matches: Array<{ start: number; end: number }> = [];
@@ -55,7 +55,7 @@ export class TextHighlighter {
     }
 
     if (matches.length === 0) {
-      return text;
+      return escapeHtml(text);
     }
 
     matches.sort((left, right) => left.start - right.start);
@@ -63,12 +63,12 @@ export class TextHighlighter {
     let cursor = 0;
     let highlighted = "";
     for (const match of matches) {
-      highlighted += text.slice(cursor, match.start);
-      highlighted += `${this.highlightPre}${text.slice(match.start, match.end)}${this.highlightPost}`;
+      highlighted += escapeHtml(text.slice(cursor, match.start));
+      highlighted += `${this.highlightPre}${escapeHtml(text.slice(match.start, match.end))}${this.highlightPost}`;
       cursor = match.end;
     }
 
-    highlighted += text.slice(cursor);
+    highlighted += escapeHtml(text.slice(cursor));
     return highlighted;
   }
 }
@@ -102,6 +102,11 @@ function toKeywordString(keyword: HighlightInput): string {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function escapeHtml(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
 function rangesOverlap(startA: number, endA: number, startB: number, endB: number): boolean {

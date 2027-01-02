@@ -354,6 +354,10 @@ const highlighted = new TextHighlighter().highlight(
 );
 ```
 
+The highlighter treats its input as plain text and HTML-escapes all source
+content, including when no keyword matches. `highlightPre` and `highlightPost`
+are trusted HTML wrappers; only configure them from application code.
+
 ## CLI
 
 ```bash
@@ -372,6 +376,10 @@ Supported flags:
 - `--top`
 - `--verbose`
 - `--help`
+
+Missing values and unknown arguments are errors. Use an equals value for
+literal text or file names starting with a dash, for example
+`yaket --text-input="--verbose is literal text" --top=3`.
 
 ## Cloudflare Compatibility
 
